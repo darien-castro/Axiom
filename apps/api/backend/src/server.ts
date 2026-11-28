@@ -19,6 +19,7 @@ import submissionsRoute from './routes/submissions';
 import selfRoute from './routes/me';
 import dashboardRoute from './routes/dashboard';
 import courseWorkloadRoute from './routes/courseWorkload';
+import historicalImpactRoute from './routes/historicalImpact';
 
 db.initAllTables();
 
@@ -63,6 +64,7 @@ app.use('/api', assignmentRoute);
 app.use('/api', submissionsRoute);
 app.use('/api', selfRoute);
 app.use('/api', dashboardRoute);
+app.use('/api', historicalImpactRoute);
 
 app.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);

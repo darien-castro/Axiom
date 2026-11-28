@@ -150,6 +150,14 @@ export class CanvasClient {
     return this.getAllPages<CanvasAssignment>(`/api/v1/courses/${encodeURIComponent(courseID)}/assignments?per_page=100${submission}`);
   }
 
+  async GetCourseQuizzes(courseID: string | number): Promise<any[]> {
+    try {
+      return await this.getAllPages<any>(`/api/v1/courses/${encodeURIComponent(courseID)}/quizzes?per_page=100`);
+    } catch {
+      return [];
+    }
+  }
+
   private async getAllPages<T>(path: string): Promise<T[]> {
     const apiKey = this.m_apiKey;
     const canvasOrigin = new URL(this.m_baseURL).origin;
