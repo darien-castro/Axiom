@@ -259,6 +259,7 @@ export async function userRequestedAssignmentAvailability(apiKey: string, course
   ]);
   const estimates = new Map(timeEstimates.map((estimate) => [estimate.assignmentId, estimate]));
   const gradeImpact = gradeMetadata ? calculateGradeImpact(...gradeMetadata, assignments) : null;
+  const groupNames = new Map(gradeMetadata?.[1].map(group => [String(group.id), group.name]));
   const gradeProjections = gradeMetadata ? calculateGradeProjections(...gradeMetadata, assignments) : null;
   return assignments.map((assignment) => ({
     assignmentId: String(assignment.id),
@@ -272,6 +273,8 @@ export async function userRequestedAssignmentAvailability(apiKey: string, course
     estimatedMinutes: estimates.get(String(assignment.id))?.estimatedMinutes ?? null,
     reportCount: estimates.get(String(assignment.id))?.reportCount ?? 0,
     ...(includeGradeImpact ? {
+      groupId: assignment.assignment_group_id == null ? null : String(assignment.assignment_group_id),
+      groupName: groupNames.get(String(assignment.assignment_group_id)) ?? null,
       pointsPossible: assignment.points_possible ?? null,
       gradeImpactPercent: gradeImpact?.get(String(assignment.id)) ?? null,
       gradeProjection: gradeProjections?.get(String(assignment.id)) ?? null,

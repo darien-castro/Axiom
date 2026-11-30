@@ -96,6 +96,8 @@ async function getAssignments(courseId: string): Promise<{ assignments: Rankable
   return { assignments: focusDemoAssignments.filter((assignment) => assignment.courseId === courseId).map((assignment) => ({
     assignmentId: assignment.assignmentId,
     assignmentName: assignment.title,
+    groupId: assignment.type,
+    groupName: assignment.type,
     availableFrom: null,
     dueAt: assignment.dueAt,
     submittedAt: null,

@@ -39,6 +39,8 @@ export interface WorkloadAssignment extends TimeEstimate {
 }
 
 export interface RankableAssignment extends WorkloadAssignment {
+  groupId?: string | null;
+  groupName?: string | null;
   pointsPossible: number | null;
   gradeImpactPercent: number | null;
   gradeProjection: { gradeAtZero: number; percentPerPoint: number } | null;

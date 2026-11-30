@@ -55,6 +55,7 @@ export interface CanvasAssignment {
 }
 
 export interface CanvasAssignmentGroup {
+  name?: string;
   id: number | string;
   group_weight?: number | null;
   rules?: { drop_lowest?: number; drop_highest?: number } | null;

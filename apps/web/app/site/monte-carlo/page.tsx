@@ -1,6 +1,6 @@
 "use client";
 
-import { Dialog } from "@base-ui/react/dialog";
+import PageInfo from "../page-info";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
@@ -20,24 +20,6 @@ async function demoModel(id: string): Promise<Outlook> {
     id: a.assignmentId, name: a.assignmentName, groupId: "demo",
     share: 0.4 * (a.pointsPossible || 1) / total, actionable: true,
   })).sort((a,b) => b.share - a.share) };
-}
-
-function OutlookInfo() {
-  return <Dialog.Root>
-    <Dialog.Trigger aria-label="How Grade Outlook works" title="How Grade Outlook works"
-      className="grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground">
-      <span aria-hidden="true" className="grid size-5 place-items-center rounded-full border border-current font-serif text-sm font-bold">i</span>
-    </Dialog.Trigger>
-    <Dialog.Portal>
-      <Dialog.Backdrop className="dialog-backdrop fixed inset-0 z-50" />
-      <Dialog.Popup className="dialog-panel fixed left-1/2 top-1/2 z-50 max-h-[85dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-2xl">
-        <Dialog.Title className="text-xl font-semibold tracking-tight">How Grade Outlook works</Dialog.Title>
-        <Dialog.Description className="mt-3 text-sm leading-relaxed">Pick a target course grade. Axiom keeps your posted scores and tries 4,000 combinations of scores on your remaining work. It uses your past grades or a score range you enter, then counts how often you reach your target.</Dialog.Description>
-        <p className="my-4 rounded-xl bg-muted p-4 text-sm leading-relaxed"><strong>Example.</strong> If your target is 90% and you reach it in 3,000 of those 4,000 tries, your estimated chance is 75%. Use “Try a score” to see how earning 95% on your final would change that estimate.</p>
-        <Dialog.Close className="rounded-full bg-foreground px-4 py-2 text-sm font-medium text-background">Got it</Dialog.Close>
-      </Dialog.Popup>
-    </Dialog.Portal>
-  </Dialog.Root>;
 }
 
 function Workspace() {
@@ -63,7 +45,7 @@ function Workspace() {
     return () => ctrl.abort();
   }, [workload, preferred, attempt]);
   return <div className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-8 sm:py-12">
-    <header><div className="flex items-center gap-2"><h1 className="text-4xl font-semibold tracking-tight">Grade Outlook</h1><OutlookInfo /></div>
+    <header><div className="flex items-center gap-2"><h1 className="text-4xl font-semibold tracking-tight">Grade Outlook</h1><PageInfo title="How Grade Outlook works" description="Pick a target course grade. Axiom keeps your posted scores and tries 4,000 combinations of scores on your remaining work. It uses your past grades or a score range you enter, then counts how often you reach your target." example="If your target is 90% and you reach it in 3,000 of those 4,000 tries, your estimated chance is 75%. Use “Try a score” to see how earning 95% on your final would change that estimate." /></div>
       <p className="mt-2 text-muted-foreground">{demo ? "Sample course forecast" : "Explore where your grade could land."}</p></header>
     {courses.length > 0 && <label className="block text-sm font-medium">Course<select className={field} value={course} onChange={e => setCourse(e.target.value)}>
       {courses.map(c => <option key={c.courseId} value={c.courseId}>{c.courseName}</option>)}</select></label>}

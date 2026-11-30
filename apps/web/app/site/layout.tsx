@@ -30,7 +30,7 @@ const navItems = [
     shortName: "Historical Impact",
     href: "/site/historical-impact",
     icon: Analytics01Icon,
-    dataNeeded: "Past term grades, assignment completion trends",
+    dataNeeded: "Posted scores and assignment group weights",
   },
   {
     name: "Grade Outlook",
@@ -88,7 +88,7 @@ function SidebarMode() {
 
 function Sidebar({ demo, showAccount = !demo }: { demo: boolean; showAccount?: boolean }) {
   const pathname = usePathname();
-  const activeItems = demo ? navItems.filter(({ name }) => name === "Grade Outlook" || name === "Courses" || name === "Assignments") : navItems;
+  const activeItems = demo ? navItems.filter(({ name }) => name === "Historical Impact" || name === "Grade Outlook" || name === "Courses" || name === "Assignments") : navItems;
   const demoQuery = demo ? "?demo=1" : "";
 
   return (
