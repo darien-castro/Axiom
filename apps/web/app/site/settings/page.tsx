@@ -79,12 +79,30 @@ function checkSessionSnapshot() {
 
 function NextUpSettings() {
   const filter = useNextUpFilter();
-  return <label className="flex items-center justify-between gap-4 rounded-2xl border bg-card/60 p-4 text-sm font-semibold">
-    Next Up assignment filter
-    <select className="rounded-lg border bg-background px-3 py-2" value={filter} onChange={e => saveDashboardPreference("axiom.nextUp", e.target.value)}>
+  return <div className="flex items-center justify-between gap-4 rounded-2xl border bg-card/60 p-4">
+    <div className="space-y-1">
+      <label htmlFor="next-up-filter" className="block text-sm font-semibold">Next Up assignment filter</label>
+      <p id="next-up-filter-description" className="text-xs text-muted-foreground">
+        {"Use this filter to decide which assignment shows up on the dashboard's 'Next Up' section."}
+      </p>
+    </div>
+    <select id="next-up-filter" aria-describedby="next-up-filter-description" className="min-w-0 rounded-lg border bg-background px-3 py-2 text-sm font-semibold" value={filter} onChange={e => saveDashboardPreference("axiom.nextUp", e.target.value)}>
       {Object.entries(nextUpFilters).map(([id,name]) => <option key={id} value={id}>{name}</option>)}
     </select>
-  </label>;
+  </div>;
+}
+
+function CourseworkSettings({ demo = false, courseSessionRevision }: {
+  demo?: boolean;
+  courseSessionRevision?: number;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-4 lg:gap-6 lg:[&>*]:flex-1">
+      <NextUpSettings />
+      <RelativeDatesSettings />
+      <CourseVisibilitySettings key={courseSessionRevision} demo={demo} />
+    </div>
+  );
 }
 
 export default function SettingsPage() {
@@ -101,9 +119,7 @@ function SettingsView() {
         <p className="mt-1 text-sm text-muted-foreground">Demo mode · Changes are saved in this browser.</p>
       </header>
       <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
-        <NextUpSettings />
-        <RelativeDatesSettings />
-        <CourseVisibilitySettings demo />
+        <CourseworkSettings demo />
       </div>
     </div>;
   }
@@ -339,9 +355,7 @@ function CanvasSettings() {
       )}
 
       <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
-        <NextUpSettings />
-        <RelativeDatesSettings />
-        <CourseVisibilitySettings key={courseSessionRevision} />
+        <CourseworkSettings courseSessionRevision={courseSessionRevision} />
 
         {/* 1. Theme Change Dropdown & Appearance */}
         <Card className="rounded-2xl border border-border bg-card/60 backdrop-blur-md shadow-xs flex flex-col justify-between">
