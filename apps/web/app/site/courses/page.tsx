@@ -107,11 +107,9 @@ function CourseWorkload({ demo }: { demo: boolean }) {
   const totalCredits = rows.reduce((total, course) => total + (course.creditHours ?? 0), 0);
 
   return (
-    <>
-      <div className="mx-auto max-w-6xl px-6 pt-6 pb-6 md:px-10 md:pt-10 md:pb-8">
-        <PageHeader title="Courses" />
-      </div>
-      <div className={styles.page}>
+    <div className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-8">
+      <PageHeader title="Courses" />
+      <div>
         {demo && <p className="mb-4 text-sm text-muted-foreground">{demoWorkloadLabel}</p>}
 
         {state.status === "loading" && <LoadingState>Fetching, please wait...</LoadingState>}
@@ -216,7 +214,7 @@ function CourseWorkload({ demo }: { demo: boolean }) {
           </div>
         </>}
       </div>
-    </>
+    </div>
   );
 }
 

@@ -1,10 +1,3 @@
-.page {
-  margin-inline: auto;
-  max-width: 102rem;
-  padding: 0 clamp(1rem, 4vw, 3.5rem) clamp(1rem, 4vw, 3.5rem);
-  color: var(--foreground);
-}
-
 .stable { --signal: #31955e; --tint: #91d8ad; }
 .busy { --signal: #b97417; --tint: #f6cd73; }
 .overloaded { --signal: #dc6259; --tint: #f5a096; }

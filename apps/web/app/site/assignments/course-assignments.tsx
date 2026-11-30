@@ -255,7 +255,7 @@ export default function CourseAssignments({ demo }: { demo: boolean }) {
     },
   };
 
-  return <div className="mx-auto flex max-w-6xl flex-col gap-6 p-6 md:gap-8 md:p-10">
+  return <div className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-8 sm:px-8">
     <PageHeader title="Assignments">
       {state.status === "ready" && !courses.length && dismissed.length > 0 && dismissedDialog}
     </PageHeader>

@@ -1,5 +1,6 @@
 "use client";
 
+import PageHeader from "../page-header";
 import PageInfo from "../page-info";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -44,14 +45,16 @@ function Workspace() {
     });
     return () => ctrl.abort();
   }, [workload, preferred, attempt]);
-  return <div className="mx-auto max-w-3xl space-y-6 px-4 py-8 sm:px-8 sm:py-12">
-    <header><div className="flex items-center gap-2"><h1 className="text-4xl font-semibold tracking-tight">Grade Outlook</h1><PageInfo title="How Grade Outlook works" description="Pick a target course grade. Axiom keeps your posted scores and tries 4,000 combinations of scores on your remaining work. It uses your past grades or a score range you enter, then counts how often you reach your target." example="If your target is 90% and you reach it in 3,000 of those 4,000 tries, your estimated chance is 75%. Use “Try a score” to see how earning 95% on your final would change that estimate." /></div>
-      <p className="mt-2 text-muted-foreground">{demo ? "Sample course forecast" : "Explore where your grade could land."}</p></header>
+  return <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-8">
+    <PageHeader title="Grade Outlook" info={
+      <PageInfo title="How Grade Outlook works" description="Pick a target course grade. Axiom keeps your posted scores and tries 4,000 combinations of scores on your remaining work. It uses your past grades or a score range you enter, then counts how often you reach your target." example="If your target is 90% and you reach it in 3,000 of those 4,000 tries, your estimated chance is 75%. Use “Try a score” to see how earning 95% on your final would change that estimate." />
+    } />
+    {demo && <p className="text-sm text-muted-foreground">Sample course forecast</p>}
     {courses.length > 0 && <label className="block text-sm font-medium">Course<select className={field} value={course} onChange={e => setCourse(e.target.value)}>
       {courses.map(c => <option key={c.courseId} value={c.courseId}>{c.courseName}</option>)}</select></label>}
     {message && <p role="status">{message} {message.startsWith("Sign in") ? <Link className="underline" href="/">Sign in</Link> : message.startsWith("Couldn") && <button className="underline" onClick={() => setAttempt(attempt+1)}>Retry</button>}</p>}
     {course && <Course key={course + demo} id={course} demo={demo}/>}
-  </div>;
+  </main>;
 }
 
 function Course({ id, demo }: { id: string; demo: boolean }) {
