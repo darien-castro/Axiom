@@ -395,6 +395,29 @@ test('loads the current Canvas profile and invalidates the session on sign out',
   expect((await localFetch(profileUrl, { headers })).status).toBe(401);
 });
 
+test('distinguishes a rejected Canvas key from a missing Axiom session or a Canvas outage', async () => {
+  canvasFetch.mockResolvedValueOnce(Response.json({ id: 100, name: 'Casey Student' }));
+  const cookie = await signIn('student-a');
+  const profileUrl = `${apiUrl}/me/profile`;
+  const headers = { Cookie: cookie };
+
+  const guest = await localFetch(profileUrl);
+  expect(guest.status).toBe(401);
+  expect(await guest.json()).not.toHaveProperty('code');
+
+  canvasFetch.mockResolvedValueOnce(new Response(null, { status: 503 }));
+  const outage = await localFetch(profileUrl, { headers });
+  expect(outage.status).toBe(502);
+  expect(await outage.json()).not.toHaveProperty('code');
+
+  canvasFetch.mockResolvedValueOnce(new Response(null, { status: 401 }));
+  const unlinked = await localFetch(profileUrl, { headers });
+  expect(unlinked.status).toBe(401);
+  expect(await unlinked.json()).toMatchObject({ code: 'CANVAS_UNLINKED' });
+  expect(unlinked.headers.getSetCookie()).toEqual([]);
+  expect(sessions.size).toBe(1);
+});
+
 test.each([false, true])('projects the course grade with a hypothetical assignment score (weighted: %s)', async (weighted) => {
   canvasFetch.mockImplementation(async (url) => {
     if (url === `${canvasUrl}/courses/42?include[]=total_scores`) return Response.json({ apply_assignment_group_weights: weighted });

@@ -21,4 +21,13 @@
   .dialog-panel:is([data-starting-style], [data-ending-style]) {
     scale: 0.97;
   }
+
+  :is(.canvas-reconnect-backdrop, .canvas-reconnect-panel) {
+    transition-duration: 240ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  :is(.canvas-reconnect-backdrop, .canvas-reconnect-panel)[data-ending-style] {
+    transition-duration: 180ms;
+  }
 }

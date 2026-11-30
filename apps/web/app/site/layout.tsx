@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect } from "react";
+import { Fragment, Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import {
@@ -60,6 +60,9 @@ export default function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const [canvasRevision, setCanvasRevision] = useState(0);
+  const refreshPage = () => setCanvasRevision(revision => revision + 1);
+
   useEffect(() => {
     const systemAppearance = window.matchMedia(systemAppearanceQuery);
     const refreshAppearance = () => applyTheme(getSavedTheme(), getSavedAppearanceMode());
@@ -74,19 +77,25 @@ export default function DashboardLayout({
 
   return (
     <div className="flex h-screen w-full overflow-hidden bg-background text-foreground">
-      <Suspense fallback={<Sidebar demo={false} showAccount={false} />}><SidebarMode /></Suspense>
+      <Suspense fallback={<Sidebar demo={false} showAccount={false} onReconnect={refreshPage} />}>
+        <SidebarMode onReconnect={refreshPage} />
+      </Suspense>
       <main className="min-w-0 flex-1 h-screen overflow-y-auto bg-background text-foreground">
-        {children}
+        <Fragment key={canvasRevision}>{children}</Fragment>
       </main>
     </div>
   );
 }
 
-function SidebarMode() {
-  return <Sidebar demo={useSearchParams().get("demo") === "1"} />;
+function SidebarMode({ onReconnect }: { onReconnect: () => void }) {
+  return <Sidebar demo={useSearchParams().get("demo") === "1"} onReconnect={onReconnect} />;
 }
 
-function Sidebar({ demo, showAccount = !demo }: { demo: boolean; showAccount?: boolean }) {
+function Sidebar({ demo, showAccount = !demo, onReconnect }: {
+  demo: boolean;
+  showAccount?: boolean;
+  onReconnect: () => void;
+}) {
   const pathname = usePathname();
   const activeItems = demo ? navItems.filter(({ name }) => name === "Historical Impact" || name === "Grade Outlook" || name === "Courses" || name === "Assignments") : navItems;
   const demoQuery = demo ? "?demo=1" : "";
@@ -159,7 +168,7 @@ function Sidebar({ demo, showAccount = !demo }: { demo: boolean; showAccount?: b
             className="flex items-center justify-center gap-3 rounded-xl px-2 py-2 text-xs font-semibold hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring md:justify-start md:px-3">
             <HugeiconsIcon icon={UserCircleIcon} aria-hidden="true" className="size-8 shrink-0 text-muted-foreground" />
             <span className="sr-only md:not-sr-only">Sign in</span>
-          </Link> : showAccount && <SidebarAccount />}
+          </Link> : showAccount && <SidebarAccount onReconnect={onReconnect} />}
           <Link
             href={"/site/settings" + demoQuery}
             className={`flex items-center justify-center md:justify-start gap-3 rounded-xl px-2 md:px-3 py-2 text-xs font-medium text-muted-foreground transition-all duration-200 hover:bg-muted/40 hover:text-foreground ${

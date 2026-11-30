@@ -18,8 +18,11 @@ router.get('/me/profile', async (req, res) => {
       ? profile.avatar_url : null;
     res.json({ name: profile.name, avatarUrl });
   } catch (error) {
-    const status = error instanceof CanvasRequestError && error.status === 401 ? 401 : 502;
-    res.status(status).json({ error: 'Could not load the Canvas profile.' });
+    if (error instanceof CanvasRequestError && error.status === 401) {
+      res.status(401).json({ code: 'CANVAS_UNLINKED', error: 'Canvas rejected the saved key.' });
+      return;
+    }
+    res.status(502).json({ error: 'Could not load the Canvas profile.' });
   }
 });
 

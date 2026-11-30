@@ -2,7 +2,11 @@
 
 import { Menu } from "@base-ui/react/menu";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import CanvasReconnectDialog from "./canvas-reconnect-dialog";
+import styles from "./sidebar-account.module.css";
 
 type Profile = { name: string; avatarUrl: string | null };
 
@@ -11,10 +15,13 @@ function fallbackProfile(): Profile | null {
     ? { name: "Canvas account", avatarUrl: null } : null;
 }
 
-export default function SidebarAccount() {
+export default function SidebarAccount({ onReconnect }: { onReconnect: () => void }) {
+  const pathname = usePathname();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
+  const [canvasUnlinked, setCanvasUnlinked] = useState(false);
+  const [toastDismissed, setToastDismissed] = useState(false);
 
   useEffect(() => {
     let request: AbortController | undefined;
@@ -25,25 +32,32 @@ export default function SidebarAccount() {
       request = controller;
       try {
         const response = await fetch(`/api/me/profile`, { credentials: "include", signal: controller.signal });
-        const next = response.ok ? await response.json() as Profile : fallbackProfile();
-        if (!controller.signal.aborted) setProfile(next);
+        if (response.ok) {
+          const next = await response.json() as Profile;
+          if (controller.signal.aborted) return;
+          setProfile(next);
+          setCanvasUnlinked(false);
+          setToastDismissed(false);
+        } else {
+          const body = response.status === 401 ? await response.json().catch(() => null) : null;
+          if (controller.signal.aborted) return;
+          setProfile(fallbackProfile());
+          if (response.status === 401) setCanvasUnlinked(body?.code === "CANVAS_UNLINKED");
+        }
       } catch {
         if (!controller.signal.aborted) setProfile(fallbackProfile());
       }
     }
 
-    function refreshProfile() {
-      setProfile(null);
-      void loadProfile();
-    }
-
     void loadProfile();
-    window.addEventListener("axiom-session-change", refreshProfile);
+    window.addEventListener("axiom-session-change", loadProfile);
+    window.addEventListener("focus", loadProfile);
     return () => {
       request?.abort();
-      window.removeEventListener("axiom-session-change", refreshProfile);
+      window.removeEventListener("axiom-session-change", loadProfile);
+      window.removeEventListener("focus", loadProfile);
     };
-  }, []);
+  }, [pathname]);
 
   async function signOut() {
     setPending(true);
@@ -58,10 +72,11 @@ export default function SidebarAccount() {
     }
   }
 
-  if (!profile) return null;
+  const showToast = canvasUnlinked && !toastDismissed;
+  if (!profile && !error && !showToast) return null;
 
   return <div className="min-w-0">
-    <Menu.Root modal={false}>
+    {profile && <Menu.Root modal={false}>
       <Menu.Trigger aria-label={`Account menu for ${profile.name}`} title={profile.name} disabled={pending}
         className="flex w-full min-w-0 items-center justify-center gap-3 rounded-xl px-1 py-2 text-left text-xs font-semibold hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring md:justify-start md:px-3">
         <ProfilePhoto key={profile.avatarUrl ?? profile.name} profile={profile} />
@@ -77,8 +92,26 @@ export default function SidebarAccount() {
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>
-    </Menu.Root>
+    </Menu.Root>}
     {error && <p role="alert" className="mt-1 wrap-anywhere text-xs text-destructive">{error}</p>}
+    {(profile || showToast) && createPortal(
+      <div data-open={showToast} inert={!showToast}
+        className={`${styles.toast} fixed inset-x-4 bottom-4 z-40 rounded-2xl border border-border bg-popover p-4 text-popover-foreground shadow-lg sm:left-auto sm:right-6 sm:bottom-6 sm:w-80`}>
+        <div className="flex items-start justify-between gap-3">
+          <p role="status" className="text-sm font-semibold">Axiom was unlinked from Canvas</p>
+          <button type="button" aria-label="Dismiss Canvas notification" onClick={() => setToastDismissed(true)}
+            className="-mt-1 grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+            <span aria-hidden="true">×</span>
+          </button>
+        </div>
+        <CanvasReconnectDialog onReconnect={() => {
+          setToastDismissed(true);
+          window.dispatchEvent(new Event("axiom-session-change"));
+          onReconnect();
+        }} />
+      </div>,
+      document.body,
+    )}
   </div>;
 }
 

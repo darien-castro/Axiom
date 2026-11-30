@@ -555,7 +555,7 @@ function CanvasSettings() {
               </div>
 
               {/* Quick Key Rotation / Update */}
-              <div className="space-y-2">
+              <div id="canvas-token" className="scroll-mt-6 space-y-2">
                 <Label htmlFor="rotate-token-input" className="text-xs font-medium text-foreground">
                   Update / Connect Canvas Token
                 </Label>
