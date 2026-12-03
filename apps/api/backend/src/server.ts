@@ -18,6 +18,7 @@ import assignmentRoute from './routes/assignment';
 import submissionsRoute from './routes/submissions';
 import selfRoute from './routes/me';
 import dashboardRoute from './routes/dashboard';
+import courseWorkloadRoute from './routes/courseWorkload';
 
 db.initAllTables();
 
@@ -26,19 +27,24 @@ app.get('/healthz', (_req: Request, res: Response) => {
   res.json({ ok: true, status: 'healthy' });
 });
 
-// ideally, once released, would only allow access from one server
+const frontendOrigin = 'http://localhost:3001';
+const allowedOrigins = process.env.NODE_ENV === 'production'
+  ? frontendOrigin
+  : [frontendOrigin, 'http://localhost:3000'];
+
 app.use(
   cors({
-    origin: 'http://localhost:3001',
+    origin: allowedOrigins,
     credentials: true,
   })
 );
 
 app.use(
   cookieSession({
-    name: 'session',
+    name: 'AxiomCookie',
     keys: ['examplelol'],
     maxAge: 24 * 60 * 60 * 1000,
+    httpOnly: false,
   })
 );
 
@@ -49,6 +55,7 @@ app.get('/', (req, res) => {
 
 app.use(express.json());
 app.use('/api', verifyRoute);
+app.use('/api', courseWorkloadRoute);
 app.use('/api', coursesRoute);
 app.use('/api', courseRoute);
 app.use('/api', assignmentsRoute);

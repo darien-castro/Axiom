@@ -1,0 +1,36 @@
+.toast {
+  display: none;
+  opacity: 0;
+}
+
+.toast[data-open="true"] {
+  display: block;
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .reconnectDialog:global(.dialog-panel) {
+    transition-duration: 180ms;
+    transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .reconnectDialog:global(.dialog-panel)[data-ending-style] {
+    transition-duration: 140ms;
+    transition-timing-function: ease-out;
+  }
+
+  .toast {
+    translate: 0 0;
+    transition: opacity 160ms ease-out, display 160ms allow-discrete;
+  }
+
+  .toast[data-open="true"] {
+    transition: translate 240ms ease-out;
+  }
+
+  @starting-style {
+    .toast[data-open="true"] {
+      translate: 0 calc(100% + 1.5rem);
+    }
+  }
+}

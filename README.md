@@ -2,10 +2,8 @@
 
 Axiom connects to Canvas LMS and helps students decide which assignments matter most for their grades. It is designed to compute:
 
-- **Assignment priority:** urgency × grade weight.
+- **Assignment priority:** deadline urgency, points possible, and estimated effort, with a personalized **For you** view.
 - **Projected GPA:** estimated semester and cumulative GPA from current grades and remaining coursework weight.
-
-> **Status:** prototype. The dashboard currently uses static data and priority ranking is not yet automated. See [Status](#status).
 
 ## Stack
 
@@ -30,6 +28,12 @@ Docs: [Overview](docs/README.md) · [Backend](docs/backend/README.md) · [Fronte
 - **Mock client:** `MockCanvasClient` provides seeded student data so you can demo without a Canvas token.
 - **Encrypted storage:** Canvas tokens and identifiers are stored encrypted (AES-256-GCM, random IV per record). Database lookups use deterministic HMAC-SHA256 hashes so raw identifiers are never indexed.
 
+### Assignment Weights & Ranking
+
+The base ranking is a score that combines deadline urgency (65%), Canvas points possible (30%), and estimated effort (5%). Axiom uses the due date or, when it’s missing, the Canvas lock date. Longer assignments get a head start based on the median time reported by students. The **For you** tab prioritizes the assignments with more grade impact in courses where your current grade is lower.
+
+**Chronological** shows the full semester in deadline order, including completed and closed assignments. Use **Add to Focus** to save individual assignments to **My Focus List**.
+
 ## Status
 
 **Done**
@@ -38,11 +42,11 @@ Docs: [Overview](docs/README.md) · [Backend](docs/backend/README.md) · [Fronte
 - Crypto layer, Canvas client, mock client
 - Auth landing page with token validation
 - `/mocksite` sandbox: assignment cards, workload chart, physics graph
-- `/site/dashboard` UI prototype (static data)
+- `/site/dashboard` displays Canvas courses and grades
+- `/site/assignments` ranks live Canvas assignments and filters them by course
 
 **Roadmap**
-- Connect dashboard to `POST /api/dashboard`
-- Automated weight × urgency ranking from Canvas assignment groups
+- Use the Assignments ranking on the dashboard
 - HTTP-only session cookies / JWT instead of sending the token in every request
 
 ## Known limitations
@@ -152,9 +156,13 @@ Base URL `http://localhost:5000`. All `/api` routes are `POST` with a JSON body.
 
 <img width="1886" height="1007" alt="261104_22h17m07s_screenshot" src="https://github.com/user-attachments/assets/ba0a311f-1db5-4c8a-b42e-71bc63ef52dd" />
 
+### Course Overview Page
+<img width="1470" height="923" alt="Screenshot 2026-11-19 at 3 52 27 PM" src="https://github.com/user-attachments/assets/6b27e3d9-36f6-4d03-b3f0-175052d4e2db" />
+
 ### Assignments Page (Dark Mode)
 
-<img width="1878" height="1006" alt="image" src="https://github.com/user-attachments/assets/c1ff625d-921d-4543-8c24-fd055135565e" />
+<img width="1470" height="923" alt="Screenshot 2026-11-19 at 3 51 36 PM" src="https://github.com/user-attachments/assets/dcd787a4-f0eb-4a6c-83a3-61888d656aa0" />
+
 
 
 

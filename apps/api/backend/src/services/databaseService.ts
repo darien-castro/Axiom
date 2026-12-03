@@ -1,4 +1,5 @@
 import prisma from './db';
+import type { Prisma } from '@prisma/client';
 import crypto, { decryptValue, encryptValue } from '../crypto/crypto';
 
 export interface UserInfo {
@@ -21,6 +22,25 @@ export interface GradeInfo {
   userID: string;
   courseID: string;
   grade: string;
+}
+
+export interface GpaTranscriptTotals {
+  semesterKey: string;
+  gpaHours: number;
+  qualityPoints: number;
+}
+
+export interface AssignmentTimeEstimate {
+  assignmentId: string;
+  estimatedMinutes: number;
+  reportCount: number;
+}
+
+export interface DismissedAssignment {
+  courseId: string;
+  assignmentId: string;
+  courseName: string;
+  assignmentName: string;
 }
 
 function userKey(userID: string): Uint8Array<ArrayBuffer> {
@@ -160,6 +180,176 @@ export class DatabaseService {
       )`);
   }
 
+  async createWorkloadTables(): Promise<void> {
+    await prisma.$executeRaw`
+      CREATE TABLE IF NOT EXISTS course_credit_hours (
+        student_key BYTEA NOT NULL,
+        course_id TEXT NOT NULL,
+        credit_hours DOUBLE PRECISION NOT NULL CHECK (credit_hours >= 0),
+        PRIMARY KEY (student_key, course_id)
+      )`;
+    await prisma.$executeRaw`
+      CREATE TABLE IF NOT EXISTS gpa_transcript_totals (
+        student_key BYTEA PRIMARY KEY,
+        semester_key TEXT NOT NULL,
+        gpa_hours DOUBLE PRECISION NOT NULL CHECK (gpa_hours >= 0),
+        quality_points DOUBLE PRECISION NOT NULL CHECK (quality_points >= 0 AND quality_points <= gpa_hours * 4)
+      )`;
+    await prisma.$executeRaw`
+      CREATE TABLE IF NOT EXISTS hidden_courses (
+        student_key BYTEA NOT NULL,
+        course_id TEXT NOT NULL,
+        PRIMARY KEY (student_key, course_id)
+      )`;
+    await prisma.$executeRaw`
+      CREATE TABLE IF NOT EXISTS dismissed_assignments (
+        student_key BYTEA NOT NULL,
+        course_id TEXT NOT NULL,
+        assignment_id TEXT NOT NULL,
+        course_name TEXT NOT NULL,
+        assignment_name TEXT NOT NULL,
+        dismissed_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (student_key, course_id, assignment_id)
+      )`;
+    await prisma.$executeRaw`
+      CREATE TABLE IF NOT EXISTS focused_assignments (
+        student_key BYTEA NOT NULL,
+        course_id TEXT NOT NULL,
+        assignment_id TEXT NOT NULL,
+        PRIMARY KEY (student_key, course_id, assignment_id)
+      )`;
+    await prisma.$executeRaw`
+      CREATE TABLE IF NOT EXISTS assignment_time_reports (
+        course_id TEXT NOT NULL,
+        assignment_id TEXT NOT NULL,
+        student_key BYTEA NOT NULL,
+        minutes INTEGER NOT NULL CHECK (minutes > 0),
+        PRIMARY KEY (course_id, assignment_id, student_key)
+      )`;
+  }
+
+  async getCourseCreditHours(userID: string) {
+    return prisma.$queryRaw<{ courseId: string; creditHours: number }[]>`
+      SELECT course_id AS "courseId", credit_hours AS "creditHours"
+      FROM course_credit_hours WHERE student_key = ${userKey(userID)}`;
+  }
+
+  async saveCourseCreditHours(userID: string, courseID: string, creditHours: number, client: Prisma.TransactionClient = prisma) {
+    await client.$executeRaw`
+      INSERT INTO course_credit_hours (student_key, course_id, credit_hours)
+      VALUES (${userKey(userID)}, ${courseID}, ${creditHours})
+      ON CONFLICT (student_key, course_id) DO UPDATE SET credit_hours = EXCLUDED.credit_hours`;
+  }
+
+  async getGpaTranscriptTotals(userID: string) {
+    const [transcript] = await prisma.$queryRaw<GpaTranscriptTotals[]>`
+      SELECT semester_key AS "semesterKey", gpa_hours AS "gpaHours", quality_points AS "qualityPoints"
+      FROM gpa_transcript_totals WHERE student_key = ${userKey(userID)}`;
+    return transcript ?? null;
+  }
+
+  async saveGpaSetup(userID: string, credits: { courseId: string; creditHours: number }[], transcript?: GpaTranscriptTotals) {
+    await prisma.$transaction(async (transaction) => {
+      for (const { courseId, creditHours } of credits) {
+        await this.saveCourseCreditHours(userID, courseId, creditHours, transaction);
+      }
+      if (transcript) {
+        await transaction.$executeRaw`
+          INSERT INTO gpa_transcript_totals (student_key, semester_key, gpa_hours, quality_points)
+          VALUES (${userKey(userID)}, ${transcript.semesterKey}, ${transcript.gpaHours}, ${transcript.qualityPoints})
+          ON CONFLICT (student_key) DO UPDATE SET semester_key = EXCLUDED.semester_key,
+            gpa_hours = EXCLUDED.gpa_hours, quality_points = EXCLUDED.quality_points`;
+      }
+    });
+  }
+
+  async getHiddenCourses(userID: string) {
+    return prisma.$queryRaw<{ courseId: string }[]>`
+      SELECT course_id AS "courseId" FROM hidden_courses WHERE student_key = ${userKey(userID)}`;
+  }
+
+  async saveCourseVisibility(userID: string, courseID: string, hidden: boolean) {
+    const studentKey = userKey(userID);
+    if (hidden) {
+      await prisma.$executeRaw`
+        INSERT INTO hidden_courses (student_key, course_id) VALUES (${studentKey}, ${courseID})
+        ON CONFLICT (student_key, course_id) DO NOTHING`;
+    } else {
+      await prisma.$executeRaw`DELETE FROM hidden_courses WHERE student_key = ${studentKey} AND course_id = ${courseID}`;
+    }
+  }
+
+  async getAssignmentTimeEstimates(courseID: string) {
+    return prisma.$queryRaw<AssignmentTimeEstimate[]>`
+      SELECT assignment_id AS "assignmentId",
+        PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY minutes) AS "estimatedMinutes",
+        COUNT(*)::int AS "reportCount"
+      FROM assignment_time_reports WHERE course_id = ${courseID}
+      GROUP BY assignment_id`;
+  }
+
+  async getDismissedAssignments(userID: string) {
+    return prisma.$queryRaw<DismissedAssignment[]>`
+      SELECT course_id AS "courseId", assignment_id AS "assignmentId",
+        course_name AS "courseName", assignment_name AS "assignmentName"
+      FROM dismissed_assignments WHERE student_key = ${userKey(userID)}
+      ORDER BY dismissed_at DESC, course_id, assignment_id`;
+  }
+
+  async dismissAssignment(userID: string, assignment: DismissedAssignment) {
+    const { courseId, assignmentId, courseName, assignmentName } = assignment;
+    await prisma.$executeRaw`
+      INSERT INTO dismissed_assignments (student_key, course_id, assignment_id, course_name, assignment_name)
+      VALUES (${userKey(userID)}, ${courseId}, ${assignmentId}, ${courseName}, ${assignmentName})
+      ON CONFLICT (student_key, course_id, assignment_id) DO UPDATE
+      SET course_name = EXCLUDED.course_name, assignment_name = EXCLUDED.assignment_name`;
+  }
+
+  async restoreAssignment(userID: string, courseId: string, assignmentId: string) {
+    await prisma.$executeRaw`
+      DELETE FROM dismissed_assignments
+      WHERE student_key = ${userKey(userID)} AND course_id = ${courseId} AND assignment_id = ${assignmentId}`;
+  }
+
+  async getFocusedAssignments(userID: string) {
+    return prisma.$queryRaw<{ courseId: string; assignmentId: string }[]>`
+      SELECT course_id AS "courseId", assignment_id AS "assignmentId"
+      FROM focused_assignments WHERE student_key = ${userKey(userID)}`;
+  }
+
+  async saveAssignmentFocus(userID: string, courseId: string, assignmentId: string, focused: boolean) {
+    const studentKey = userKey(userID);
+    if (focused) {
+      await prisma.$executeRaw`
+        INSERT INTO focused_assignments (student_key, course_id, assignment_id)
+        VALUES (${studentKey}, ${courseId}, ${assignmentId})
+        ON CONFLICT (student_key, course_id, assignment_id) DO NOTHING`;
+    } else {
+      await prisma.$executeRaw`
+        DELETE FROM focused_assignments
+        WHERE student_key = ${studentKey} AND course_id = ${courseId} AND assignment_id = ${assignmentId}`;
+    }
+  }
+
+  async saveAssignmentTimeReport(userID: string, courseID: string, assignmentID: string, minutes: number) {
+    await prisma.$executeRaw`
+      INSERT INTO assignment_time_reports (course_id, assignment_id, student_key, minutes)
+      VALUES (${courseID}, ${assignmentID}, ${userKey(userID)}, ${minutes}::integer)
+      ON CONFLICT (course_id, assignment_id, student_key) DO UPDATE SET minutes = EXCLUDED.minutes`;
+  }
+
+  async getStudentTimeReports(userID: string) {
+    return prisma.$queryRaw<{ courseId: string; assignmentId: string; minutes: number }[]>`
+      SELECT course_id AS "courseId", assignment_id AS "assignmentId", minutes
+      FROM assignment_time_reports WHERE student_key = ${userKey(userID)}`;
+  }
+
+  async removeAssignmentTimeReport(userID: string, courseId: string, assignmentId: string) {
+    await prisma.$executeRaw`
+      DELETE FROM assignment_time_reports
+      WHERE student_key = ${userKey(userID)} AND course_id = ${courseId} AND assignment_id = ${assignmentId}`;
+  }
+
   async initAllTables(): Promise<void> {
     console.log('Connecting to database via Prisma and initializing schema...');
     try {
@@ -173,6 +363,7 @@ export class DatabaseService {
       await this.createSubmissionTable();
       await this.createUpdateTable();
       await this.createSessionTable();
+      await this.createWorkloadTables();
       console.log('All tables verified and initialized successfully!');
     } catch (error) {
       console.error('Error initializing tables via Prisma:', error);
@@ -608,13 +799,7 @@ export class DatabaseService {
   }
 
   async deleteSessionKey(sessionKey: string): Promise<void> {
-    try {
-      await prisma.session.deleteMany({
-        where: { sessionKey },
-      });
-    } catch (error) {
-      console.error('Error deleting session key:', error);
-    }
+    await prisma.session.deleteMany({ where: { sessionKey } });
   }
 }
 

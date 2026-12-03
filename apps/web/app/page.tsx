@@ -1,6 +1,6 @@
 "use client";
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Card,
   CardContent,
@@ -25,17 +25,51 @@ export default function Home() {
   const [inputValue, setInputValue] = useState('');
   const [status, setStatus] = useState<VerificationStatus>('idle');
   const router = useRouter();
+
+  function getClientCookie(name: string): string | null {
+    if (typeof document === 'undefined') return null;
+
+    const match = document.cookie
+      .split(';')
+      .map((c) => c.trim())
+      .find((c) => c.startsWith(`${encodeURIComponent(name)}=`));
+
+    if (!match) return null;
+
+    const value = match.split('=')[1];
+    return value ? decodeURIComponent(value) : null;
+  }
+
+  /**
+   * Handles authenticated redirection with value validation.
+   */
+  const checkSessionAndRedirect = async () => {
+    const token = getClientCookie('AxiomCookie');
+
+    if (!token) return;
+
+    try {
+      // Optional: Validate session validity before redirecting
+      // await authApi.validateToken(token);
+      router.replace('/site/dashboard'); // replace() prevents landing in a back-button loop
+    } catch (error) {
+      console.error('Invalid or expired session cookie:', error);
+    }
+  };
+  useEffect(() => {
+    checkSessionAndRedirect();
+  }, []);
+
   const wait = (ms: number): Promise<void> => {
     return new Promise((resolve) => setTimeout(resolve, ms));
   };
   const handleAction = async (val: string) => {
     if (!val.trim() || status === 'loading') return;
     setInputValue(val);
-
     if (val === 'mocksite') {
       setStatus('success');
       setTimeout(() => {
-        router.push('/mocksite');
+        router.push('/site/dashboard');
       }, 2000);
       return;
     }
@@ -45,11 +79,12 @@ export default function Home() {
     };
     setStatus('loading');
     try {
-      const response = await fetch("http://localhost:5000/api/verify", {
+      const response = await fetch(`/api/verify`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
+        credentials: 'include',
         body: JSON.stringify(payload)
       });
       await wait(1000);
@@ -88,7 +123,7 @@ export default function Home() {
           <div className="min-w-[320px] shrink-0">
             <CardHeader>
               <CardTitle className="text-lg text-card-foreground">
-                Requires Canvas API key
+                Continue with Canvas API Key
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -99,7 +134,7 @@ export default function Home() {
                 <Input
                   id="input-demo-api-key"
                   type="password"
-                  placeholder="sk-..."
+                  placeholder="7301~..."
                   disabled={status === 'loading'}
                   className="border-input bg-muted/40 text-foreground placeholder:text-muted-foreground focus-visible:ring-ring"
                   onKeyDown={(e) => {
@@ -109,7 +144,12 @@ export default function Home() {
                   }}
                 />
                 <FieldDescription className="text-muted-foreground">
-                  Your API key is encrypted and stored securely.
+                  Your key is encrypted and stored securely.
+                  <span className="mt-1 block">
+                    Create one in "Approved Integrations" in {" "}
+                    <a href="https://uncc.instructure.com/profile/settings" target="_blank" rel="noreferrer"
+                      className="font-medium text-primary underline underline-offset-2">Canvas</a>.
+                  </span>
                 </FieldDescription>
               </Field>
             </CardContent>

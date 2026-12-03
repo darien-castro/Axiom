@@ -6,6 +6,16 @@ The database layer (`apps/api/backend/src/services/databaseService.ts`, `apps/ap
 
 ## 1. Local Database Setup Instructions
 
+The application uses `PrismaClient` configured via environment variables or `DATABASE_URL`:
+- `DATABASE_URL`: Full PostgreSQL connection URL (e.g. `postgresql://user:pass@127.0.0.1:5432/axiom?schema=public`)
+- `DB_HOST`: Hostname (default: `127.0.0.1`)
+- `DB_PORT`: PostgreSQL port (default: `5432`)
+- `DB_USER`: PostgreSQL user (default: `postgres`)
+- `DB_PASSWORD`: PostgreSQL password
+- `DB_NAME`: Database name (default: `axiom`)
+- `ENCRYPTION_KEY`: 32-byte Base64 key
+- `LOOKUP_HMAC_KEY`: HMAC secret key
+
 ### Prerequisites
 - PostgreSQL 14+ installed and running locally
 - Node.js 20.9+ and npm
@@ -41,6 +51,9 @@ npm run prisma:generate
 
 # Apply migrations to local database
 npm run prisma:migrate
+
+# Or push schema changes directly in development
+npm run prisma:push
 ```
 
 ---
@@ -72,9 +85,13 @@ The Prisma schema is located at `apps/api/backend/prisma/schema.prisma`. It mode
 8. **`Update` (`updates`)**: Logs the timestamp of the last successful sync with Canvas for each user.
 9. **`Session` (`sessions`)**: Stores session keys and Canvas API tokens.
 
-### Migration History
+### 20-Minute Rate-Limited Cache
+To prevent Canvas API rate-limiting, `isGreaterThan20MinsApart(now, lastUpdate)` inspects the `Updates` table:
+- If less than 20 minutes have elapsed since the last sync, cached records from PostgreSQL are served immediately.
+- If more than 20 minutes have elapsed or no record exists, the server queries Canvas, updates the database via Prisma, and bumps the `Updates` timestamp.
 
-Initial migration is tracked at [`apps/api/backend/prisma/migrations/0_init/migration.sql`](file:///home/pablovepo/main/githubProjs/Axiom-new/apps/api/backend/prisma/migrations/0_init/migration.sql).
+### Migration History
+Initial migration is tracked at [`apps/api/backend/prisma/migrations/0_init/migration.sql`](apps/api/backend/prisma/migrations/0_init/migration.sql).
 
 ---
 
