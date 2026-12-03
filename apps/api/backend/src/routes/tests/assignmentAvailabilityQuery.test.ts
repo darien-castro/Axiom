@@ -52,9 +52,18 @@ test.each([
 test.each([
   '?gradeImpact=treu',
   '?gradeImpact=',
+  '?gradeImpact=true&gradeImpact=true',
+  '?gradeImpact=true&gradeImpact=false',
 ])('rejects invalid query %s before calling the service', async (query) => {
   const response = await fetch(availabilityUrl + query, { headers: { 'X-API-Key': 'student-key' } });
   expect(response.status).toBe(400);
   expect(await response.json()).toEqual({ error: 'gradeImpact must be a single true or false value' });
   expect(getAvailability).not.toHaveBeenCalled();
+});
+
+test('returns 401 before query validation when credentials are missing', async () => {
+  const response = await fetch(availabilityUrl + '?gradeImpact=treu');
+  expect(response.status).toBe(401);
+  expect(getAvailability).not.toHaveBeenCalled();
+  await response.json();
 });
