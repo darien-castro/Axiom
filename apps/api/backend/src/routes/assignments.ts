@@ -35,8 +35,14 @@ router.get('/courses/:courseID/assignments/availability', async (req, res) => {
     return;
   }
 
+  const gradeImpact = req.query.gradeImpact;
+  if (gradeImpact !== undefined && gradeImpact !== 'true' && gradeImpact !== 'false') {
+    res.status(400).json({ error: 'gradeImpact must be a single true or false value' });
+    return;
+  }
+
   try {
-    const assignments = await routeService.userRequestedAssignmentAvailability(req.apiKey, req.params.courseID, req.query.gradeImpact === 'true');
+    const assignments = await routeService.userRequestedAssignmentAvailability(req.apiKey, req.params.courseID, gradeImpact === 'true');
     res.json({ assignments });
   } catch (error) {
     if (error instanceof CanvasRequestError && [401, 403, 404].includes(error.status)) {
