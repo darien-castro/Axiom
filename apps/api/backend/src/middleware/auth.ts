@@ -48,7 +48,9 @@ export async function authenticateSession(
   }
 
   // 2. Fallback: If no session cookie, check if apiKey was passed in body or headers
-  const fallbackApiKey = req.body?.apiKey || (req.headers?.['x-api-key'] as string | undefined);
+  const authHeader = req.headers?.authorization;
+  const bearerKey = authHeader && authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : undefined;
+  const fallbackApiKey = req.body?.apiKey || (req.headers?.['x-api-key'] as string | undefined) || bearerKey;
   if (fallbackApiKey) {
     req.apiKey = fallbackApiKey;
     return next();

@@ -20,6 +20,7 @@ import selfRoute from './routes/me';
 import dashboardRoute from './routes/dashboard';
 import courseWorkloadRoute from './routes/courseWorkload';
 import historicalImpactRoute from './routes/historicalImpact';
+import monteCarloRoute from './routes/monteCarlo';
 
 db.initAllTables();
 
@@ -31,7 +32,7 @@ app.get('/healthz', (_req: Request, res: Response) => {
 const frontendOrigin = 'http://localhost:3001';
 const allowedOrigins = process.env.NODE_ENV === 'production'
   ? frontendOrigin
-  : [frontendOrigin, 'http://localhost:3000'];
+  : [frontendOrigin, 'http://localhost:3001'];
 
 app.use(
   cors({
@@ -65,6 +66,7 @@ app.use('/api', submissionsRoute);
 app.use('/api', selfRoute);
 app.use('/api', dashboardRoute);
 app.use('/api', historicalImpactRoute);
+app.use('/api', monteCarloRoute);
 
 app.listen(PORT, () => {
   console.log(`Server is running on port ${PORT}`);

@@ -20,6 +20,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  getMonteCarloInitialData,
+  getMockMonteCarloInitialData,
+  type SimulationResults,
+} from "@/lib/monte-carlo";
 
 interface CourseInfo {
   courseID: string;
@@ -93,6 +98,7 @@ function formatGradeBadge(rawGrade?: string | number | null): {
 export default function DashboardPage() {
   const [dashboardData, setDashboardData] = useState<DashboardInfo | null>(null);
   const [realAssignments, setRealAssignments] = useState<RealAssignment[]>([]);
+  const [mcSummary, setMcSummary] = useState<SimulationResults["summary"] | null>(null);
   const [loading, setLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -117,6 +123,7 @@ export default function DashboardPage() {
         if (response.status === 401) {
           if (isMounted) {
             setIsAuthenticated(false);
+            setMcSummary(getMockMonteCarloInitialData().simulation.summary);
             setLoading(false);
           }
           return;
@@ -131,6 +138,17 @@ export default function DashboardPage() {
 
         setDashboardData(data);
         setIsAuthenticated(true);
+
+        // Fetch live Monte Carlo projection alongside course assignments
+        getMonteCarloInitialData()
+          .then((mcData) => {
+            if (isMounted && mcData?.simulation?.summary) {
+              setMcSummary(mcData.simulation.summary);
+            }
+          })
+          .catch(() => {
+            // Leave mcSummary null or fallback cleanly
+          });
 
         const courses = data.courses || [];
         if (courses.length > 0) {
@@ -171,6 +189,7 @@ export default function DashboardPage() {
       } catch (err) {
         if (isMounted) {
           setError(err instanceof Error ? err.message : "Failed to load dashboard data");
+          setMcSummary(getMockMonteCarloInitialData().simulation.summary);
         }
       } finally {
         if (isMounted) {
@@ -195,6 +214,25 @@ export default function DashboardPage() {
       }
     }
   }
+
+  // Calculate Current In-Progress Semester GPA from active courses (fallback if mcSummary hasn't loaded yet)
+  let currentQualityPoints = 0;
+  let currentTotalCredits = 0;
+  courses.forEach((c) => {
+    const raw = gradeMap.get(String(c.courseID));
+    if (raw) {
+      const parsed = parseFloat(raw);
+      if (!isNaN(parsed)) {
+        const pts = parsed >= 89.5 ? 4 : parsed >= 79.5 ? 3 : parsed >= 69.5 ? 2 : parsed >= 59.5 ? 1 : 0;
+        currentQualityPoints += pts * 3;
+        currentTotalCredits += 3;
+      }
+    }
+  });
+  const fallbackSemesterGpa = currentTotalCredits > 0 ? (currentQualityPoints / currentTotalCredits).toFixed(2) : "3.40";
+  const currentSemesterGpa = mcSummary ? mcSummary.currentSemesterGpa.toFixed(2) : fallbackSemesterGpa;
+  const projectedSemesterGpa = mcSummary ? mcSummary.expectedGpa.toFixed(2) : currentSemesterGpa;
+  const gpaDelta = mcSummary ? mcSummary.gpaDelta : 0;
 
   const primaryTerm = courses.find((c) => c.courseTerm && c.courseTerm.trim().length > 0)?.courseTerm;
   const activeSemester = primaryTerm ? formatSemesterTerm(primaryTerm) : "Fall 2026";
@@ -385,7 +423,7 @@ export default function DashboardPage() {
         )}
       </section>
 
-      {/* 1. PROJECTED GPA PLACEHOLDER RECTANGLE */}
+      {/* 1. PROJECTED GPA LIVE CARD */}
       <section className="flex flex-col gap-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -403,54 +441,67 @@ export default function DashboardPage() {
           </span>
         </div>
 
-        {/* Placeholder Rectangle with live connection indicators */}
-        <div className="relative w-full rounded-2xl border-2 border-dashed border-border/90 bg-card/40 p-8 md:p-10 transition-all hover:bg-card/60">
-          <div className="flex flex-col items-center justify-center text-center max-w-2xl mx-auto gap-4 py-6">
-            <div className="size-12 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
-              <HugeiconsIcon
-                icon={GraduationCapIcon}
-                strokeWidth={2}
-                className="size-6 text-emerald-600 dark:text-emerald-400"
-              />
-            </div>
-
-            <div>
-              <h3 className="text-base md:text-lg font-semibold text-foreground">
-                [ Projected GPA Placeholder Rectangle ]
-              </h3>
-              <p className="text-xs md:text-sm text-muted-foreground mt-1">
-                Visual interactive chart / gauge calculating estimated cumulative and semester GPA based on live grades and remaining coursework weight.
-              </p>
-            </div>
-
-            {/* Necessary Data Requirements Callout */}
-            <div className="w-full mt-3 rounded-xl border border-border bg-card p-4 text-left shadow-xs">
-              <div className="flex items-center gap-2 text-xs font-semibold text-foreground mb-2.5">
+        {/* Live Projected GPA Card connected to Monte Carlo engine */}
+        <div className="relative w-full rounded-2xl border border-border/80 bg-card/60 backdrop-blur-md p-6 md:p-8 transition-all hover:bg-card/80 shadow-xs">
+          <div className="flex flex-col lg:flex-row items-center justify-between gap-6">
+            <div className="flex items-start gap-4">
+              <div className="size-14 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shrink-0">
                 <HugeiconsIcon
-                  icon={InformationCircleIcon}
+                  icon={GraduationCapIcon}
                   strokeWidth={2}
-                  className="size-4 text-emerald-600 dark:text-emerald-400 shrink-0"
+                  className="size-7 text-emerald-600 dark:text-emerald-400"
                 />
-                <span>Data Necessary for Implementation:</span>
               </div>
-              <ul className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs text-muted-foreground">
-                <li className="flex items-start gap-2">
-                  <span className="text-emerald-600 dark:text-emerald-400 font-bold">•</span>
-                  <span><strong>Cumulative GPA:</strong> Past transcript credits & quality points</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-emerald-600 dark:text-emerald-400 font-bold">•</span>
-                  <span><strong>Credit Hours:</strong> Weight per course ({enrolledCount > 0 ? `${enrolledCount} active courses detected` : "e.g. 3 or 4 credits"})</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-emerald-600 dark:text-emerald-400 font-bold">•</span>
-                  <span><strong>Current Class Grades:</strong> {gradeMap.size > 0 ? `${gradeMap.size} in-progress averages synced` : "In-progress weighted averages from Canvas"}</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-emerald-600 dark:text-emerald-400 font-bold">•</span>
-                  <span><strong>Remaining Assignment Weight:</strong> Uncompleted % in active syllabi</span>
-                </li>
-              </ul>
+
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="text-lg font-bold text-foreground">
+                    Projected Semester &amp; Cumulative GPA
+                  </h3>
+                  <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 text-[10px] font-semibold uppercase">
+                    Monte Carlo Active
+                  </Badge>
+                  {mcSummary && (
+                    <Badge
+                      variant="outline"
+                      className={`text-[10px] font-mono font-bold ${
+                        gpaDelta >= 0
+                          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                          : "border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400"
+                      }`}
+                    >
+                      {gpaDelta >= 0 ? `+${gpaDelta.toFixed(2)}` : gpaDelta.toFixed(2)} vs Current
+                    </Badge>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground mt-1 max-w-xl">
+                  Forecasting based on your <strong>Current GPA ({currentSemesterGpa})</strong>, UNCC historical grade curves, and remaining coursework
+                  {mcSummary ? ` (${mcSummary.totalAssignmentsLeft} items left • 95% CI: ${mcSummary.confidenceInterval95[0].toFixed(2)}–${mcSummary.confidenceInterval95[1].toFixed(2)})` : ""}.
+                  {mcSummary?.projectedCumulativeGpa !== null && mcSummary?.projectedCumulativeGpa !== undefined
+                    ? ` Projected Cumulative: ${mcSummary.projectedCumulativeGpa.toFixed(2)}.`
+                    : ""}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-4 shrink-0 flex-wrap justify-end">
+              <div className="text-right">
+                <span className="text-xs text-muted-foreground block font-medium">Current In-Progress GPA</span>
+                <span className="text-2xl font-black font-sans text-foreground">{currentSemesterGpa}</span>
+              </div>
+              <div className="h-10 w-px bg-border/80 hidden sm:block" />
+              <div className="text-right">
+                <span className="text-xs text-muted-foreground block font-medium">Projected Outcome</span>
+                <span className="text-2xl font-black font-sans text-emerald-600 dark:text-emerald-400">
+                  {projectedSemesterGpa}
+                </span>
+              </div>
+              <Link href="/site/monte-carlo">
+                <Button className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl h-10 px-4 text-xs font-semibold shadow-xs">
+                  Open Simulator
+                  <HugeiconsIcon icon={ArrowRight01Icon} className="size-4 ml-1.5" />
+                </Button>
+              </Link>
             </div>
           </div>
         </div>
@@ -551,11 +602,11 @@ export default function DashboardPage() {
                       COMP 3181
                     </Badge>
                     <span className="text-xs text-muted-foreground">
-                      Operating Systems & Architecture
+                      Operating Systems &amp; Architecture
                     </span>
                   </div>
                   <h3 className="text-2xl md:text-3xl font-bold tracking-tight text-card-foreground">
-                    Binary Search Tree & Memory Allocator Project
+                    Binary Search Tree &amp; Memory Allocator Project
                   </h3>
                 </div>
 

@@ -37,6 +37,20 @@ export interface AssignmentTimeEstimate {
   reportCount: number;
 }
 
+export interface UserAcademicProfile {
+  priorCumulativeGpa: number | null;
+  priorCredits: number | null;
+  targetGpa: number | null;
+  preferredScenario: string | null;
+  historicalPriorWeight: number | null;
+  gradingScale: "uncc" | "plus_minus";
+  coursePreferences: Record<string, {
+    professorName?: string;
+    creditHours?: number;
+    effortOffset?: number;
+  }>;
+}
+
 export interface CourseHistoricalImpact {
   courseID: string;
   courseName: string;
@@ -292,6 +306,18 @@ export class DatabaseService {
         minutes INTEGER NOT NULL CHECK (minutes > 0),
         PRIMARY KEY (course_id, assignment_id, student_key)
       )`;
+    await prisma.$executeRaw`
+      CREATE TABLE IF NOT EXISTS user_academic_profile (
+        student_key BYTEA PRIMARY KEY,
+        prior_cumulative_gpa DOUBLE PRECISION,
+        prior_credits DOUBLE PRECISION,
+        target_gpa DOUBLE PRECISION,
+        preferred_scenario TEXT,
+        historical_prior_weight DOUBLE PRECISION,
+        grading_scale TEXT DEFAULT 'uncc',
+        course_preferences JSONB DEFAULT '{}'::jsonb,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      )`;
   }
 
   async getCourseCreditHours(userID: string) {
@@ -337,6 +363,56 @@ export class DatabaseService {
       INSERT INTO assignment_time_reports (course_id, assignment_id, student_key, minutes)
       VALUES (${courseID}, ${assignmentID}, ${userKey(userID)}, ${minutes}::integer)
       ON CONFLICT (course_id, assignment_id, student_key) DO UPDATE SET minutes = EXCLUDED.minutes`;
+  }
+
+  async getUserAcademicProfile(userID: string): Promise<UserAcademicProfile | null> {
+    try {
+      await this.createWorkloadTables();
+      const rows = await prisma.$queryRaw<any[]>`
+        SELECT prior_cumulative_gpa, prior_credits, target_gpa, preferred_scenario, historical_prior_weight, grading_scale, course_preferences
+        FROM user_academic_profile WHERE student_key = ${userKey(userID)} LIMIT 1`;
+      if (!rows || rows.length === 0) return null;
+      const r = rows[0];
+      return {
+        priorCumulativeGpa: r.prior_cumulative_gpa !== null && r.prior_cumulative_gpa !== undefined ? Number(r.prior_cumulative_gpa) : null,
+        priorCredits: r.prior_credits !== null && r.prior_credits !== undefined ? Number(r.prior_credits) : null,
+        targetGpa: r.target_gpa !== null && r.target_gpa !== undefined ? Number(r.target_gpa) : null,
+        preferredScenario: r.preferred_scenario || null,
+        historicalPriorWeight: r.historical_prior_weight !== null && r.historical_prior_weight !== undefined ? Number(r.historical_prior_weight) : null,
+        gradingScale: r.grading_scale === "plus_minus" ? "plus_minus" : "uncc",
+        coursePreferences: (r.course_preferences && typeof r.course_preferences === "object") ? r.course_preferences : {},
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  async saveUserAcademicProfile(userID: string, profile: Partial<UserAcademicProfile>): Promise<UserAcademicProfile> {
+    await this.createWorkloadTables();
+    const existing = await this.getUserAcademicProfile(userID);
+    const merged: UserAcademicProfile = {
+      priorCumulativeGpa: profile.priorCumulativeGpa !== undefined ? profile.priorCumulativeGpa : (existing?.priorCumulativeGpa ?? null),
+      priorCredits: profile.priorCredits !== undefined ? profile.priorCredits : (existing?.priorCredits ?? null),
+      targetGpa: profile.targetGpa !== undefined ? profile.targetGpa : (existing?.targetGpa ?? null),
+      preferredScenario: profile.preferredScenario !== undefined ? profile.preferredScenario : (existing?.preferredScenario ?? null),
+      historicalPriorWeight: profile.historicalPriorWeight !== undefined ? profile.historicalPriorWeight : (existing?.historicalPriorWeight ?? null),
+      gradingScale: profile.gradingScale !== undefined ? profile.gradingScale : (existing?.gradingScale ?? "uncc"),
+      coursePreferences: profile.coursePreferences !== undefined ? { ...(existing?.coursePreferences || {}), ...profile.coursePreferences } : (existing?.coursePreferences || {}),
+    };
+    const prefsJson = JSON.stringify(merged.coursePreferences || {});
+    await prisma.$executeRaw`
+      INSERT INTO user_academic_profile (student_key, prior_cumulative_gpa, prior_credits, target_gpa, preferred_scenario, historical_prior_weight, grading_scale, course_preferences, updated_at)
+      VALUES (${userKey(userID)}, ${merged.priorCumulativeGpa}, ${merged.priorCredits}, ${merged.targetGpa}, ${merged.preferredScenario}, ${merged.historicalPriorWeight}, ${merged.gradingScale}, ${prefsJson}::jsonb, CURRENT_TIMESTAMP)
+      ON CONFLICT (student_key) DO UPDATE SET
+        prior_cumulative_gpa = EXCLUDED.prior_cumulative_gpa,
+        prior_credits = EXCLUDED.prior_credits,
+        target_gpa = EXCLUDED.target_gpa,
+        preferred_scenario = EXCLUDED.preferred_scenario,
+        historical_prior_weight = EXCLUDED.historical_prior_weight,
+        grading_scale = EXCLUDED.grading_scale,
+        course_preferences = EXCLUDED.course_preferences,
+        updated_at = CURRENT_TIMESTAMP`;
+    return merged;
   }
 
   async initAllTables(): Promise<void> {
@@ -886,6 +962,8 @@ export class DatabaseService {
   async getUserCoursesHistoricalImpact(userID: string): Promise<UserHistoricalImpactSummary> {
     const userCourses = await this.getUserCourses(userID);
     const userGrades = await this.getUserGradeInformation(userID);
+    const userCredits = await this.getCourseCreditHours(userID);
+    const creditsMap = new Map(userCredits.map((r) => [r.courseId, r.creditHours]));
     const gradeMap = new Map<string, string>();
     for (const g of userGrades) {
       if (g.courseID && g.grade) {
@@ -1014,7 +1092,7 @@ export class DatabaseService {
         courseTerm: c.courseTerm || null,
         currentGrade: rawGrade,
         currentScore,
-        creditHours: null,
+        creditHours: creditsMap.get(courseID) ?? (code.endsWith("L") ? 1.0 : 3.0),
         courseAverage: histAvg,
         courseAveragePercent: avgPercent,
         historicalTotalStudents: histData?.total_students || 0,
@@ -1124,15 +1202,18 @@ export class DatabaseService {
     let courses = await this.getUserCourses(resolvedUserId);
     if (!courses || courses.length === 0) {
       try {
-        const canvasCourses = await canvas.GetCourses();
-        const cleanCourses = canvasCourses.map((c) => ({
+        let canvasCourses = await canvas.GetActiveStudentCourses().catch(() => []);
+        if (canvasCourses.length === 0) {
+          canvasCourses = await canvas.GetCourses();
+        }
+        const cleanCourses: CourseInfo[] = canvasCourses.map((c) => ({
           courseID: String(c.id),
           courseName: c.name,
-          courseTerm: c.term?.name || null,
-          courseTermId: c.enrollment_term_id ? String(c.enrollment_term_id) : null,
-          courseCode: c.course_code || null,
-          courseSection: null,
-          courseDepartment: c.course_code ? c.course_code.split(' ')[0] : null,
+          courseTerm: c.term?.name || undefined,
+          courseTermId: c.enrollment_term_id ? String(c.enrollment_term_id) : undefined,
+          courseCode: c.course_code || undefined,
+          courseSection: undefined,
+          courseDepartment: c.course_code ? c.course_code.split(' ')[0] : undefined,
         }));
         await this.pushCourseInformation(cleanCourses);
         await this.pushUserCourses(resolvedUserId, cleanCourses.map((c) => c.courseID));
@@ -1200,15 +1281,17 @@ export class DatabaseService {
           await this.pushAssignments(courseID, mergedAssignments);
         }
 
-        const submissions = rawAssignments
-          .filter((a) => a.submission)
-          .map((a) => ({
-            id: a.submission.id,
-            assignment_id: a.id,
-            score: a.submission.score,
-            grade: a.submission.grade,
-            submitted_at: a.submission.submitted_at,
-          }));
+        const submissions = rawAssignments.flatMap((a) =>
+          a.submission
+            ? [{
+                id: a.submission.id,
+                assignment_id: a.id,
+                score: a.submission.score,
+                grade: a.submission.grade,
+                submitted_at: a.submission.submitted_at,
+              }]
+            : []
+        );
         if (submissions.length > 0) {
           await this.pushSubmissions(courseID, resolvedUserId, submissions);
         }
@@ -1387,6 +1470,21 @@ export class DatabaseService {
     } catch (error) {
       console.error('Error inserting session key:', error);
       throw error;
+    }
+  }
+
+  async getHistoricalGradeByCourse(department: string, code: string): Promise<any | null> {
+    try {
+      const histRows = await prisma.$queryRawUnsafe<any[]>(`
+        SELECT * FROM historical_grades
+        WHERE (UPPER(TRIM(department)) = UPPER(TRIM($1)) AND UPPER(TRIM(course_code)) = UPPER(TRIM($2)))
+           OR course_key = UPPER(TRIM($1)) || '-' || UPPER(TRIM($2))
+        LIMIT 1
+      `, department, code);
+      return histRows && histRows.length > 0 ? histRows[0] : null;
+    } catch (error) {
+      console.error("Error fetching historical grade by course:", error);
+      return null;
     }
   }
 

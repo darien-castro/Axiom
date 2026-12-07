@@ -214,3 +214,107 @@ All backend routes are mounted under the `/api` prefix on port `5000`.
     "gradeinfo": [ ... ]
   }
   ```
+
+---
+
+## Monte Carlo & Grade Weighting Endpoints
+
+### `GET /api/monte-carlo`
+- **Description**: Returns enrolled student courses, completed vs. remaining coursework weights, historical grade distribution parameters, resolved credit hours (via catalog/scraping/user preferences), and an initial baseline Monte Carlo simulation (5,000 iterations).
+- **Headers**: Session cookie or \`Authorization: Bearer <api_key>\` or \`x-api-key\`
+- **Response**: \`200 OK\`
+  \`\`\`json
+  {
+    "user": { "userID": "...", "firstName": "John", "lastName": "Doe" },
+    "courses": [
+      {
+        "courseID": "265289",
+        "courseName": "Database Design and Implementation",
+        "courseCode": "3160",
+        "courseDepartment": "ITCS",
+        "creditHours": 3.0,
+        "creditSource": "catalog",
+        "currentScore": 92.4,
+        "completedWeight": 0.55,
+        "remainingWeight": 0.45,
+        "historicalAverageGpa": 2.92,
+        "assignments": [ ... ]
+      }
+    ],
+    "simulation": {
+      "summary": {
+        "expectedGpa": 3.42,
+        "medianGpa": 3.45,
+        "stdDevGpa": 0.18,
+        "minGpa": 2.80,
+        "maxGpa": 3.90,
+        "confidenceInterval80": [3.20, 3.65],
+        "confidenceInterval95": [3.05, 3.80],
+        "totalCredits": 15.0,
+        "completedWorkloadPercent": 52.0
+      },
+      "probabilities": {
+        "p40": 0.05,
+        "p38": 0.22,
+        "p35": 0.68,
+        "p30": 0.94,
+        "p25": 0.99,
+        "p20": 1.00,
+        "pTarget": 0.68
+      },
+      "histogram": [ ... ],
+      "courses": [ ... ],
+      "assignmentLeverage": [ ... ]
+    }
+  }
+  \`\`\`
+
+---
+
+### `POST /api/monte-carlo/simulate`
+- **Description**: Executes a customized Monte Carlo simulation based on client-provided parameters (iterations, scenario bias, target GPA goal, and course overrides).
+- **Request Body**:
+  \`\`\`json
+  {
+    "iterations": 5000,
+    "scenario": "optimistic",
+    "effortOffset": 6.0,
+    "targetGpa": 3.5,
+    "courseOverrides": {
+      "265289": { "creditHours": 3.0, "currentScore": 94.0, "effortOffset": 5.0 }
+    }
+  }
+  \`\`\`
+- **Response**: \`200 OK\` (Returns full \`SimulationResults\` object with histogram, percentiles, per-course letter grade probabilities, and assignment leverage).
+
+---
+
+### `PUT /api/monte-carlo/credits`
+- **Description**: Updates and saves credit hours for a student's course in the database.
+- **Request Body**:
+  \`\`\`json
+  {
+    "courseID": "265289",
+    "creditHours": 4.0
+  }
+  \`\`\`
+- **Response**: \`200 OK\`
+  \`\`\`json
+  { "success": true, "courseID": "265289", "creditHours": 4.0 }
+  \`\`\`
+
+---
+
+### `GET /api/monte-carlo/course-credits`
+- **Description**: Queries or scrapes UNC Charlotte academic catalog for a course's official credit hours.
+- **Query Parameters**: \`?department=ITCS&code=3160\` or \`?courseKey=ITCS-3160\`
+- **Response**: \`200 OK\`
+  \`\`\`json
+  {
+    "courseKey": "ITCS-3160",
+    "department": "ITCS",
+    "code": "3160",
+    "creditHours": 3.0,
+    "source": "catalog"
+  }
+  \`\`\`
