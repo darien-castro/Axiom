@@ -1,3 +1,5 @@
+export const canvasBaseUrl = 'https://instructure.charlotte.edu';
+
 export interface CanvasUser {
   id: number | string;
   name: string;
@@ -37,6 +39,10 @@ export interface CanvasAssignment {
   name: string;
   description?: string;
   due_at?: string | null;
+  unlock_at?: string | null;
+  lock_at?: string | null;
+  locked_for_user?: boolean;
+  submission?: CanvasSubmission | null;
   points_possible?: number | null;
   grading_type?: string;
   [key: string]: unknown;
@@ -51,7 +57,16 @@ export interface CanvasSubmission {
   grade?: string | null;
   submitted_at?: string | null;
   workflow_state?: string;
+  excused?: boolean;
+  missing?: boolean;
+  redo_request?: boolean;
   [key: string]: unknown;
+}
+
+export class CanvasRequestError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+  }
 }
 
 export class CanvasClient {
@@ -83,27 +98,29 @@ export class CanvasClient {
   }
   async GetRequest<T = any>(apiCall: string): Promise<T> {
     const endpoint = `${this.m_baseURL}${apiCall.startsWith('/') ? '' : '/'}${apiCall}`;
-    try {
-      const response = await fetch(endpoint, {
-        method: 'GET',
-        headers: {
-          Authorization: `Bearer ${this.m_apiKey}`,
-        },
-      });
-      if (!response.ok) {
-        const errorBody = await response.text().catch(() => 'No error body');
-        throw new Error(`Response Error Status: ${response.status} (${response.statusText}), at ${apiCall}: ${errorBody}`);
-      }
-      const result = (await response.json()) as T;
-      return result;
-    } catch (error) {
-      throw error;
+    const response = await this.request(endpoint, this.m_apiKey);
+    return (await response.json()) as T;
+  }
+
+  private async request(endpoint: string, apiKey: string): Promise<Response> {
+    const response = await fetch(endpoint, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${apiKey}` },
+    });
+    if (!response.ok) {
+      const errorBody = await response.text().catch(() => 'No error body');
+      throw new CanvasRequestError(response.status, `Response Error Status: ${response.status} (${response.statusText}), at ${endpoint}: ${errorBody}`);
     }
+    return response;
   }
 
   async GetCourses(): Promise<CanvasCourse[]> {
     const apiEndpoint = '/api/v1/courses?include[]=total_scores';
     return this.GetRequest<CanvasCourse[]>(apiEndpoint);
+  }
+
+  async GetActiveStudentCourses(): Promise<CanvasCourse[]> {
+    return this.getAllPages<CanvasCourse>('/api/v1/courses?enrollment_state=active&enrollment_type=student&include[]=total_scores&include[]=term&per_page=100');
   }
 
   async GetUserInformation(): Promise<CanvasUser> {
@@ -128,13 +145,42 @@ export class CanvasClient {
     return this.GetRequest<CanvasCourse>(apiEndpoint);
   }
 
-  async GetCourseAssignments(courseID: string | number): Promise<CanvasAssignment[]> {
-    const apiEndpoint = `/api/v1/courses/${courseID}/assignments?per_page=100`; // testing
-    return this.GetRequest<CanvasAssignment[]>(apiEndpoint);
+  async GetCourseAssignments(courseID: string | number, includeSubmission = false): Promise<CanvasAssignment[]> {
+    const submission = includeSubmission ? '&include[]=submission' : '';
+    return this.getAllPages<CanvasAssignment>(`/api/v1/courses/${encodeURIComponent(courseID)}/assignments?per_page=100${submission}`);
+  }
+
+  async GetCourseQuizzes(courseID: string | number): Promise<any[]> {
+    try {
+      return await this.getAllPages<any>(`/api/v1/courses/${encodeURIComponent(courseID)}/quizzes?per_page=100`);
+    } catch {
+      return [];
+    }
+  }
+
+  private async getAllPages<T>(path: string): Promise<T[]> {
+    const apiKey = this.m_apiKey;
+    const canvasOrigin = new URL(this.m_baseURL).origin;
+    const items: T[] = [];
+    const visited = new Set<string>();
+    let nextPage: string | undefined = `${this.m_baseURL}${path}`;
+
+    while (nextPage) {
+      const page = new URL(nextPage);
+      if (page.origin !== canvasOrigin || visited.has(page.href)) {
+        throw new Error('Invalid Canvas pagination link');
+      }
+      visited.add(page.href);
+      const response = await this.request(page.href, apiKey);
+      items.push(...(await response.json() as T[]));
+      nextPage = response.headers.get('link')?.match(/(?:^|,)\s*<([^>]+)>\s*;\s*rel="next"/i)?.[1];
+    }
+
+    return items;
   }
 
   async GetCourseAssignment(courseID: string | number, assignmentID: string | number): Promise<CanvasAssignment> {
-    const apiEndpoint = `/api/v1/courses/${courseID}/assignments/${assignmentID}`;
+    const apiEndpoint = `/api/v1/courses/${encodeURIComponent(courseID)}/assignments/${encodeURIComponent(assignmentID)}`;
     return this.GetRequest<CanvasAssignment>(apiEndpoint);
   }
 

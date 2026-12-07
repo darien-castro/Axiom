@@ -10,6 +10,33 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+model CourseCreditHours {
+  studentKey  Bytes  @map("student_key")
+  courseId    String @map("course_id")
+  creditHours Float  @map("credit_hours")
+
+  @@id([studentKey, courseId])
+  @@map("course_credit_hours")
+}
+
+model HiddenCourse {
+  studentKey Bytes  @map("student_key")
+  courseId   String @map("course_id")
+
+  @@id([studentKey, courseId])
+  @@map("hidden_courses")
+}
+
+model AssignmentTimeReport {
+  courseId     String @map("course_id")
+  assignmentId String @map("assignment_id")
+  studentKey   Bytes  @map("student_key")
+  minutes      Int
+
+  @@id([courseId, assignmentId, studentKey])
+  @@map("assignment_time_reports")
+}
+
 /// Users table: stores student identifier hashed with HMAC-SHA256
 model User {
   /// Deterministic HMAC-SHA256 hash of the Canvas user ID
@@ -62,6 +89,7 @@ model Course {
   courseCode       String?      @map("course_code") @db.VarChar(50)
   courseSection    String?      @map("course_section") @db.VarChar(50)
   courseDepartment String?      @map("coursedepartment") @db.VarChar(255)
+  courseAverage    Decimal?     @map("courseaverage") @db.Decimal
 
   // Relations
   userCourses      UserCourse[]
@@ -93,6 +121,7 @@ model Assignment {
   grade        String?      @map("grade")
   points       Float?       @map("points")
   courseId     String?      @map("courseid") @db.VarChar(255)
+  dueAt        DateTime?    @map("due_at") @db.Timestamptz(6)
 
   // Relations
   course       Course?      @relation(fields: [courseId], references: [courseId], onDelete: SetNull)
@@ -138,4 +167,18 @@ model Session {
   createdAt  DateTime? @default(now()) @map("created_at") @db.Timestamp(6)
 
   @@map("sessions")
+}
+
+/// Historical grades table: stores aggregated UNCC course grade distributions and professor histories
+model HistoricalGrade {
+  courseKey     String   @id @map("course_key") @db.VarChar(50)
+  department    String?  @map("department") @db.VarChar(50)
+  courseCode    String?  @map("course_code") @db.VarChar(50)
+  courseAverage Decimal? @map("course_average") @db.Decimal
+  totalStudents Int?     @map("total_students")
+  totalGraded   Int?     @map("total_graded")
+  distribution  Json?    @map("distribution")
+  professors    Json?    @map("professors")
+
+  @@map("historical_grades")
 }
