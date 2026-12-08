@@ -98,7 +98,7 @@ export default function SidebarAccount({ onReconnect }: { onReconnect: () => voi
       <div data-open={showToast} inert={!showToast}
         className={`${styles.toast} fixed inset-x-4 bottom-4 z-40 rounded-2xl border border-border bg-popover p-4 text-popover-foreground shadow-lg sm:left-auto sm:right-6 sm:bottom-6 sm:w-80`}>
         <div className="flex items-start justify-between gap-3">
-          <p role="status" className="text-sm font-semibold">Axiom was unlinked from Canvas</p>
+          <p role="status" className="text-sm font-semibold">Your Canvas API key has expired or been revoked</p>
           <button type="button" aria-label="Dismiss Canvas notification" onClick={() => setToastDismissed(true)}
             className="-mt-1 grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
             <span aria-hidden="true">×</span>

@@ -43,7 +43,7 @@ export default function CanvasReconnectDialog({ onReconnect }: { onReconnect: ()
 
       if (!response.ok) {
         setError(response.status === 401
-          ? "Canvas rejected this key. Check it or create a new one."
+          ? "This key is invalid. Ensure it's entered correctly and try again."
           : "Couldn’t reconnect to Canvas. Try again.");
         return;
       }
@@ -70,9 +70,9 @@ export default function CanvasReconnectDialog({ onReconnect }: { onReconnect: ()
           <Dialog.Description className="mt-2 text-sm text-muted-foreground">
             Create a new key in{" "}
             <a className="font-medium text-foreground underline underline-offset-4" href="https://uncc.instructure.com/profile/settings" target="_blank" rel="noreferrer">
-              Approved Integrations in Canvas
+              Approved Integrations
             </a>
-            {" "}and paste it below.
+            {" "} in Canvas and paste it below.
           </Dialog.Description>
           <form className="mt-5 space-y-4" onSubmit={submit}>
             <div className="space-y-2">
