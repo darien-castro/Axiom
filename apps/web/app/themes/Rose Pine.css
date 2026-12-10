@@ -4,7 +4,16 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark {
+  &:is(.dark *):not(:where([data-login-page] *)) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where([data-login-page] *) {
+      @slot;
+    }
+  }
+}
 
 @theme inline {
   --color-background: var(--background);
@@ -50,7 +59,8 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-:root {
+:root,
+[data-login-page] {
   --background: #faf4ed;
   --foreground: #575279;
   --card: #fffaf3;
@@ -85,7 +95,7 @@
   --sidebar-ring: #d7827e;
 }
 
-.dark {
+@utility rose-pine-dark {
   --background: #191724;
   --foreground: #e0def4;
   --card: #1f1d2e;
@@ -117,6 +127,18 @@
   --sidebar-accent-foreground: #ebbcba;
   --sidebar-border: #26233a;
   --sidebar-ring: #ebbcba;
+}
+
+.dark {
+  @apply rose-pine-dark;
+}
+
+[data-login-page] {
+  color-scheme: light dark;
+
+  @media (prefers-color-scheme: dark) {
+    @apply rose-pine-dark;
+  }
 }
 
 @layer base {

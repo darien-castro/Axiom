@@ -105,7 +105,7 @@ export default function Home() {
     }
   }
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-12 bg-background p-4 text-foreground">
+    <div data-login-page className="flex min-h-screen flex-col items-center justify-center gap-12 bg-background p-4 text-foreground">
       <div className="flex items-baseline gap-3">
         <h1 className="font-sans text-4xl md:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-slate-50">
           Axiom
