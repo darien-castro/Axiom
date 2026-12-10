@@ -7,7 +7,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { saveGpaSetup, WorkloadRequestError, type GpaSetup, type GpaTranscriptTotals } from "@/lib/course-workload";
+import { WorkloadRequestError, type GpaSetup, type GpaTranscriptTotals } from "@/lib/course-workload";
 import { summarizeSemesterGpa } from "@/lib/semester-gpa";
 
 type SemesterRows = ReturnType<typeof summarizeSemesterGpa>["rows"];
@@ -41,11 +41,13 @@ function ChecklistItem({ value, title, complete, children }: {
   </Accordion.Item>;
 }
 
-export default function GpaSetupDialog({ rows, semesterKey, transcript, onSaved }: {
+export default function GpaSetupDialog({ rows, semesterKey, transcript, onSaved, saveSetup, demo }: {
   rows: SemesterRows;
   semesterKey: string;
   transcript: GpaTranscriptTotals | null;
   onSaved: (setup: GpaSetup, complete: boolean) => void;
+  saveSetup: (setup: GpaSetup) => Promise<GpaSetup>;
+  demo: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [creditDrafts, setCreditDrafts] = useState<Record<string, string>>({});
@@ -105,7 +107,7 @@ export default function GpaSetupDialog({ rows, semesterKey, transcript, onSaved 
     setSaving(true);
     setError("");
     try {
-      const saved = await saveGpaSetup({ credits, transcript: nextTranscript });
+      const saved = await saveSetup({ credits, transcript: nextTranscript });
       setOpen(false);
       onSaved(saved, finished);
     } catch (error) {
@@ -135,7 +137,8 @@ export default function GpaSetupDialog({ rows, semesterKey, transcript, onSaved 
         <header className="px-5 pt-5 pb-4">
           <Dialog.Title className="text-lg font-semibold">Set up Projected GPA</Dialog.Title>
           <Dialog.Description className="mt-1 text-sm text-muted-foreground">
-            Review your Canvas grades and enter any missing information for your GPA estimates.
+            {demo ? "Review sample grades and adjust the credits or prior transcript totals." :
+              "Review your Canvas grades and enter any missing information for your GPA estimates."}
           </Dialog.Description>
         </header>
         <form className="flex min-h-0 flex-col" onSubmit={(event) => { event.preventDefault(); void save(true); }} noValidate>
@@ -152,13 +155,14 @@ export default function GpaSetupDialog({ rows, semesterKey, transcript, onSaved 
                 ))}
                 {invalidCredit && <p className="text-sm text-destructive">Credit hours must be zero or greater.</p>}
               </ChecklistItem>
-              <ChecklistItem value="grades" title="Current Canvas grades" complete={pendingGrades.length === 0}>
+              <ChecklistItem value="grades" title={demo ? "Sample course grades" : "Current Canvas grades"} complete={pendingGrades.length === 0}>
                 {pendingGrades.length ? <>
                   <p className="text-sm text-muted-foreground">These courses need a usable current grade from Canvas.</p>
                   <ul className="list-disc space-y-1 pl-5 text-sm">
                     {pendingGrades.map(({ course }) => <li key={course.courseId}>{course.courseName}</li>)}
                   </ul>
-                </> : <p className="text-sm text-muted-foreground">Canvas grades are available for your GPA courses.</p>}
+                </> : <p className="text-sm text-muted-foreground">{demo ? "Sample grades are available for your GPA courses." :
+                  "Canvas grades are available for your GPA courses."}</p>}
               </ChecklistItem>
               <ChecklistItem value="transcript" title="Prior transcript totals" complete={transcriptComplete}>
                 <p className="text-sm text-muted-foreground">

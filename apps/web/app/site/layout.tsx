@@ -97,7 +97,6 @@ function Sidebar({ demo, showAccount = !demo, onReconnect }: {
   onReconnect: () => void;
 }) {
   const pathname = usePathname();
-  const activeItems = demo ? navItems.filter(({ name }) => name === "Historical Impact" || name === "Grade Outlook" || name === "Courses" || name === "Assignments") : navItems;
   const demoQuery = demo ? "?demo=1" : "";
 
   return (
@@ -125,7 +124,7 @@ function Sidebar({ demo, showAccount = !demo, onReconnect }: {
             <p className="hidden md:block px-2 text-[0.68rem] font-semibold uppercase tracking-wider text-muted-foreground/70 mb-1">
               Navigation
             </p>
-            {activeItems.map((item) => {
+            {navItems.map((item) => {
               const isActive =
                 pathname === item.href ||
                 (item.href === "/site/dashboard" && pathname === "/site");
@@ -167,7 +166,7 @@ function Sidebar({ demo, showAccount = !demo, onReconnect }: {
           {demo ? <Link href="/" aria-label="Sign in"
             className="flex items-center justify-center gap-3 rounded-xl px-2 py-2 text-xs font-semibold hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring md:justify-start md:px-3">
             <HugeiconsIcon icon={UserCircleIcon} aria-hidden="true" className="size-8 shrink-0 text-muted-foreground" />
-            <span className="sr-only md:not-sr-only">Sign in</span>
+            <span className="sr-only md:not-sr-only">Guest</span>
           </Link> : showAccount && <SidebarAccount onReconnect={onReconnect} />}
           <Link
             href={"/site/settings" + demoQuery}

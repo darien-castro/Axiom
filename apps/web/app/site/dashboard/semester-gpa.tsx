@@ -6,7 +6,8 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { LoadingState } from "@/components/ui/loading-state";
-import { getGpaCourses, WorkloadRequestError, type GpaSetup, type GpaTranscriptTotals, type WorkloadCourse } from "@/lib/course-workload";
+import { getGpaCourses, saveGpaSetup, WorkloadRequestError, type GpaSetup, type GpaTranscriptTotals, type WorkloadCourse } from "@/lib/course-workload";
+import { demoWorkload } from "@/lib/demo-workload";
 import { summarizeSemesterGpa } from "@/lib/semester-gpa";
 import GpaSetupDialog from "./gpa-setup-dialog";
 
@@ -18,20 +19,21 @@ const tabClass =
   "rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-active:bg-background data-active:text-foreground data-active:shadow-xs";
 const whatIfGrades = ["A", "B", "C", "D", "F"] as const;
 
-export default function ProjectedGpa() {
+export default function ProjectedGpa({ demo }: { demo: boolean }) {
   const [state, setState] = useState<CourseState>({ status: "loading" });
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
-    getGpaCourses(controller.signal).then(({ courses, gpaTranscript }) => {
+    const load = demo ? demoWorkload.getGpaCourses : getGpaCourses;
+    load(controller.signal).then(({ courses, gpaTranscript }) => {
       if (!controller.signal.aborted) setState({ status: "ready", courses, gpaTranscript });
     }).catch((error: unknown) => {
       if (controller.signal.aborted) return;
       setState({ status: error instanceof WorkloadRequestError && error.status === 401 ? "signed-out" : "error" });
     });
     return () => controller.abort();
-  }, []);
+  }, [demo]);
 
   function handleSaved({ credits, transcript }: GpaSetup, complete: boolean) {
     const updatedCredits = new Map(credits.map(({ courseId, creditHours }) => [courseId, creditHours]));
@@ -55,20 +57,21 @@ export default function ProjectedGpa() {
         {state.status === "error" && <p role="alert" className="text-sm text-muted-foreground">
           Couldn’t load grades and credit hours. Reload the dashboard to try again.
         </p>}
-        {state.status === "ready" && <GpaEstimates courses={state.courses} savedTranscript={state.gpaTranscript} onSaved={handleSaved} />}
+        {state.status === "ready" && <GpaEstimates demo={demo} courses={state.courses} savedTranscript={state.gpaTranscript} onSaved={handleSaved} />}
         <p role="status" className={notice ? "text-sm text-muted-foreground" : "sr-only"}>{notice}</p>
       </Card>
     </section>
   );
 }
 
-function GpaEstimates({ courses, savedTranscript, onSaved }: {
+function GpaEstimates({ courses, savedTranscript, onSaved, demo }: {
   courses: WorkloadCourse[];
   savedTranscript: GpaTranscriptTotals | null;
   onSaved: (setup: GpaSetup, complete: boolean) => void;
+  demo: boolean;
 }) {
   const [whatIf, setWhatIf] = useState<Record<string, string>>({});
-  const { term, rows, gpa, gpaHours, totalQualityPoints, missingInputs, usedPercentage } = summarizeSemesterGpa(courses);
+  const { term, rows, gpa, gpaHours, totalQualityPoints, missingInputs } = summarizeSemesterGpa(courses);
   if (rows.length === 0) return <p className="text-sm text-muted-foreground">No active Canvas courses are available.</p>;
 
   const semesterKey = term ?? `courses:${rows.map(({ course }) => course.courseId).sort()[0]}`;
@@ -95,7 +98,8 @@ function GpaEstimates({ courses, savedTranscript, onSaved }: {
           <Tabs.Tab value="semester" className={tabClass}>{term ?? "Semester"}</Tabs.Tab>
           <Tabs.Tab value="overall" className={tabClass}>Overall</Tabs.Tab>
         </Tabs.List>
-        <GpaSetupDialog rows={rows} semesterKey={semesterKey} transcript={transcript} onSaved={onSaved} />
+        <GpaSetupDialog rows={rows} semesterKey={semesterKey} transcript={transcript} onSaved={onSaved}
+          saveSetup={demo ? demoWorkload.saveGpaSetup : saveGpaSetup} demo={demo} />
         <Tabs.Panel value="semester" className="rounded-md focus-visible:outline-2 focus-visible:outline-ring">
           <div className="flex items-start justify-between gap-3">
             <div aria-live="polite">
@@ -136,9 +140,6 @@ function GpaEstimates({ courses, savedTranscript, onSaved }: {
               ))}
             </tbody>
           </table>
-          {/* {usedPercentage && <p className="mt-2 text-xs text-muted-foreground">
-            Percentage-only grades use A from 90%, B from 80%, C from 70%, and D from 60%.
-          </p>} */}
         </Tabs.Panel>
         <Tabs.Panel value="overall" className="rounded-md focus-visible:outline-2 focus-visible:outline-ring">
           <div className="flex items-start justify-between gap-3">

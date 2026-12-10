@@ -15,6 +15,6 @@ export interface FocusAssignment {
   demoImportance: DemoImportance;
 }
 
-export function assignmentKey(assignment: FocusAssignment): string {
+export function assignmentKey(assignment: Pick<FocusAssignment, "courseId" | "assignmentId">): string {
   return `${assignment.courseId}:${assignment.assignmentId}`;
 }

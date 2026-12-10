@@ -5,9 +5,9 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
-  assignmentIdentity, formatWorkloadDate, getAssignmentWorkspace, getWorkloadAssignments,
-  saveAssignmentDismissal, saveWorkloadMinutes, WorkloadRequestError,
+  assignmentIdentity, canvasWorkload, formatWorkloadDate, WorkloadRequestError,
 } from "@/lib/course-workload";
+import { demoWorkload } from "@/lib/demo-workload";
 
 const windowMs = 72 * 60 * 60 * 1000;
 const refreshInterval = 60_000;
@@ -24,8 +24,8 @@ type Submission = {
 
 type Snapshot = { submissions: Submission[]; failedCourses: number };
 
-async function loadSubmissions(signal: AbortSignal): Promise<Snapshot> {
-  const { courses, dismissedAssignments = [], timeReports = [] } = await getAssignmentWorkspace(signal);
+async function loadSubmissions(workload: typeof canvasWorkload, signal: AbortSignal): Promise<Snapshot> {
+  const { courses, dismissedAssignments = [], timeReports = [] } = await workload.getAssignmentWorkspace(signal);
   const visibleCourses = courses.filter(({ hidden }) => !hidden);
   const dismissed = new Set(dismissedAssignments.map(({ courseId, assignmentId }) =>
     assignmentIdentity(courseId, assignmentId),
@@ -35,14 +35,14 @@ async function loadSubmissions(signal: AbortSignal): Promise<Snapshot> {
   ));
   const latest = new Map<string, Submission>();
   let failedCourses = 0;
-  const now = Date.now();
+  const now = workload.now();
 
   for (let i = 0; i < visibleCourses.length; i += 4) {
     signal.throwIfAborted();
     await Promise.all(visibleCourses.slice(i, i + 4).map(async (course) => {
       const { courseId, courseCode, courseName } = course;
       try {
-        const { assignments } = await getWorkloadAssignments(courseId, signal);
+        const { assignments } = await workload.getWorkloadAssignments(courseId, signal);
         for (const { assignmentId, assignmentName, submittedAt } of assignments) {
           if (!submittedAt) continue;
           const timestamp = Date.parse(submittedAt);
@@ -62,7 +62,11 @@ async function loadSubmissions(signal: AbortSignal): Promise<Snapshot> {
   return { submissions: [...latest.values()].sort((a, b) => b.timestamp - a.timestamp), failedCourses };
 }
 
-export default function RecentlySubmitted({ authenticated, checking }: { authenticated: boolean; checking: boolean }) {
+export default function RecentlySubmitted({ authenticated, checking, demo }: {
+  authenticated: boolean;
+  checking: boolean;
+  demo: boolean;
+}) {
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [now, setNow] = useState(0);
   const [attempt, setAttempt] = useState(0);
@@ -73,9 +77,11 @@ export default function RecentlySubmitted({ authenticated, checking }: { authent
   const [status, setStatus] = useState("");
   const request = useRef<AbortController | null>(null);
   const saving = useRef(false);
+  const workload = demo ? demoWorkload : canvasWorkload;
+  const canLoad = demo || authenticated;
 
   useEffect(() => {
-    if (!authenticated) return;
+    if (!canLoad) return;
     let lastCheck = 0;
 
     async function refresh() {
@@ -85,10 +91,10 @@ export default function RecentlySubmitted({ authenticated, checking }: { authent
       request.current = controller;
       lastCheck = Date.now();
       try {
-        const result = await loadSubmissions(controller.signal);
+        const result = await loadSubmissions(workload, controller.signal);
         if (controller.signal.aborted) return;
         setSnapshot(result);
-        setNow(Date.now());
+        setNow(workload.now());
         setLoadError(false);
       } catch {
         if (!controller.signal.aborted) setLoadError(true);
@@ -96,19 +102,19 @@ export default function RecentlySubmitted({ authenticated, checking }: { authent
     }
 
     function refreshOnFocus() {
-      setNow(Date.now());
+      setNow(workload.now());
       if (Date.now() - lastCheck >= refreshInterval) void refresh();
     }
 
     void refresh();
     window.addEventListener("focus", refreshOnFocus);
-    const timer = window.setInterval(() => setNow(Date.now()), refreshInterval);
+    const timer = demo ? undefined : window.setInterval(() => setNow(workload.now()), refreshInterval);
     return () => {
       request.current?.abort();
       window.removeEventListener("focus", refreshOnFocus);
       window.clearInterval(timer);
     };
-  }, [attempt, authenticated]);
+  }, [attempt, canLoad, demo, workload]);
 
   async function update(submission: Submission, minutes: number | null) {
     if (saving.current) return;
@@ -121,8 +127,8 @@ export default function RecentlySubmitted({ authenticated, checking }: { authent
     setStatus("");
 
     try {
-      if (minutes === null) await saveAssignmentDismissal(courseId, assignmentId, true);
-      else await saveWorkloadMinutes(courseId, assignmentId, minutes);
+      if (minutes === null) await workload.saveAssignmentDismissal(courseId, assignmentId, true);
+      else await workload.saveWorkloadMinutes(courseId, assignmentId, minutes);
 
       setSnapshot((current) => current && {
         ...current,
@@ -153,9 +159,9 @@ export default function RecentlySubmitted({ authenticated, checking }: { authent
   return <section aria-labelledby="recently-submitted-title" className="flex min-w-0 flex-col gap-3">
     <h2 id="recently-submitted-title" className="text-lg font-semibold">Recently Submitted</h2>
     <Card className="min-h-56 flex-1 gap-3 rounded-xl border border-border/80 bg-card/60 p-4 sm:p-5">
-      {(checking || (authenticated && !snapshot && !loadError)) &&
+      {(checking || (canLoad && !snapshot && !loadError)) &&
         <LoadingState className="m-auto min-h-24 py-4">Checking recent submissions…</LoadingState>}
-      {!checking && !authenticated &&
+      {!checking && !canLoad &&
         <p className="flex flex-1 items-center justify-center text-center text-sm text-muted-foreground">Connect Canvas to see recent submissions.</p>}
       {(loadError || failedCourses > 0) && <div className="flex flex-wrap items-center gap-2 text-sm">
         <p role="alert" className="text-muted-foreground">{loadError ? "Couldn’t check recent submissions."

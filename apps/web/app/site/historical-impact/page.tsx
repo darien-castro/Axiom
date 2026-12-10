@@ -5,7 +5,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/ui/loading-state";
-import { canvasWorkload, WorkloadRequestError, type RankableAssignment } from "@/lib/course-workload";
+import { canvasWorkload, WorkloadRequestError } from "@/lib/course-workload";
 import { demoWorkload } from "@/lib/demo-workload";
 import { historicalImpact } from "@/lib/historical-impact";
 import PageInfo from "../page-info";
@@ -38,14 +38,8 @@ function Course({ id, demo, workspace, onFocus }: { id: string; demo: boolean; w
   const api = demo ? demoWorkload : canvasWorkload;
   const load = useCallback(async (signal: AbortSignal) => {
     const { assignments } = await api.getRankableAssignments(id, signal);
-    const sample = assignments[0];
-    if (demo && sample) {
-      const posted: RankableAssignment = { ...sample, assignmentId: "history-sample", assignmentName: `Previous ${sample.groupName?.toLowerCase()}`,
-        outstanding: false, gradeImpactPercent: 5, pointsPossible: 10, submissionGrade: { score: 6, label: "60%" } };
-      return [...assignments, posted];
-    }
     return assignments;
-  }, [api, id, demo]);
+  }, [api, id]);
   const { result, retry } = useLoad(load);
   const [save, setSave] = useState("idle");
   if (!result) return <LoadingState>Loading posted scores…</LoadingState>;

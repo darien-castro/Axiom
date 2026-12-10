@@ -1,38 +1,54 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { AlertCircleIcon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
+import { LoadingState } from "@/components/ui/loading-state";
 import RecentlySubmitted from "./recently-submitted";
 import ProjectedGpa from "./semester-gpa";
 
 import NextUp from "./next-up";
 import { saveDashboardPreference, useDashboardPreference } from "@/lib/dashboard-preferences";
+import { demoWorkloadLabel } from "@/lib/demo-workload";
 
 const titles = { gpa: "Projected GPA", recent: "Recently Submitted", next: "Next Up" };
 type Pane = keyof typeof titles;
 
 export default function DashboardPage() {
+  return <Suspense fallback={<LoadingState>Loading dashboard…</LoadingState>}>
+    <DashboardMode />
+  </Suspense>;
+}
+
+function DashboardMode() {
+  const demo = useSearchParams().get("demo") === "1";
+  return <Dashboard key={demo ? "demo" : "canvas"} demo={demo} />;
+}
+
+function Dashboard({ demo }: { demo: boolean }) {
   const [dashboardData, setDashboardData] = useState<{ firstname?: string } | null>(null);
   const [editing, setEditing] = useState(false);
   const [dragging, setDragging] = useState<Pane | null>(null);
-  const saved = useDashboardPreference("axiom.dashboardLayout", "gpa,recent,next");
+  const layoutKey = demo ? "axiom.demo.dashboardLayout" : "axiom.dashboardLayout";
+  const saved = useDashboardPreference(layoutKey, "gpa,recent,next");
   const panes = Array.from(new Set([...saved.split(","), ...Object.keys(titles)]))
     .filter((id): id is Pane => Object.hasOwn(titles, id));
   function move(from: Pane, to: Pane) {
     const reordered = [...panes];
     reordered.splice(panes.indexOf(from), 1);
     reordered.splice(panes.indexOf(to), 0, from);
-    saveDashboardPreference("axiom.dashboardLayout", reordered.join(","));
+    saveDashboardPreference(layoutKey, reordered.join(","));
   }
   const [loading, setLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (demo) return;
     let isMounted = true;
 
     async function loadDashboard() {
@@ -82,7 +98,9 @@ export default function DashboardPage() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [demo]);
+
+  const firstName = demo ? "Guest" : dashboardData?.firstname;
 
   return (
     <div className="flex flex-col gap-10 p-6 md:p-10 max-w-6xl mx-auto">
@@ -91,8 +109,9 @@ export default function DashboardPage() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="font-sans font-bold text-3xl md:text-4xl tracking-tight text-foreground">
-              {dashboardData?.firstname ? `Welcome back, ${dashboardData.firstname}!` : "Overview"}
+              {firstName ? `Welcome back, ${firstName}!` : "Overview"}
             </h1>
+            {demo && <p className="mt-2 text-sm text-muted-foreground">{demoWorkloadLabel}</p>}
           </div>
           <Button variant="outline" aria-pressed={editing} onClick={() => setEditing(!editing)}>{editing ? "Done" : "Edit layout"}</Button>
         </div>
@@ -147,7 +166,9 @@ export default function DashboardPage() {
             <button disabled={!index} aria-label={`Move ${titles[id]} earlier`} className="px-2 disabled:opacity-30" onClick={() => move(id,panes[index-1])}>↑</button>
             <button disabled={index === panes.length-1} aria-label={`Move ${titles[id]} later`} className="px-2 disabled:opacity-30" onClick={() => move(id,panes[index+1])}>↓</button>
           </div>}
-          {id === "gpa" ? <ProjectedGpa/> : id === "recent" ? <RecentlySubmitted authenticated={isAuthenticated === true} checking={loading && isAuthenticated === null}/> : <NextUp authenticated={isAuthenticated}/>}
+          {id === "gpa" ? <ProjectedGpa demo={demo} /> : id === "recent" ?
+            <RecentlySubmitted demo={demo} authenticated={isAuthenticated === true} checking={!demo && loading && isAuthenticated === null} /> :
+            <NextUp demo={demo} authenticated={isAuthenticated} />}
         </div>)}
       </div>
     </div>

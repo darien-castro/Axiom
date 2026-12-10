@@ -6,22 +6,13 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { canvasWorkload, getGradeOutlook, WorkloadRequestError, type WorkloadCourse } from "@/lib/course-workload";
-import { demoWorkload } from "@/lib/demo-workload";
+import { demoWorkload, getDemoGradeOutlook } from "@/lib/demo-workload";
 import { simulate, type Outlook } from "@/lib/grade-outlook";
 
 const field = "mt-2 block w-full rounded-xl border border-border bg-background px-3 py-2.5 text-base";
 const card = "rounded-3xl border border-border/70 bg-card p-5 sm:p-8";
 const format = (value: number) => value.toLocaleString(undefined, { maximumFractionDigits: 1 });
 const valid = (value: string) => value.trim() !== "" && Number.isFinite(+value) && +value >= 0 && +value <= 100;
-
-async function demoModel(id: string): Promise<Outlook> {
-  const { assignments } = await demoWorkload.getRankableAssignments(id);
-  const total = assignments.reduce((sum, a) => sum + (a.pointsPossible || 1), 0);
-  return { fixed: 54, history: { demo: [72, 80, 87, 92, 98] }, remaining: assignments.map(a => ({
-    id: a.assignmentId, name: a.assignmentName, groupId: "demo",
-    share: 0.4 * (a.pointsPossible || 1) / total, actionable: true,
-  })).sort((a,b) => b.share - a.share) };
-}
 
 function Workspace() {
   const params = useSearchParams();
@@ -63,7 +54,7 @@ function Course({ id, demo }: { id: string; demo: boolean }) {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const ctrl = new AbortController();
-    (demo ? demoModel(id) : getGradeOutlook(id, ctrl.signal)).then(data => {
+    (demo ? getDemoGradeOutlook(id) : getGradeOutlook(id, ctrl.signal)).then(data => {
       if (!ctrl.signal.aborted) setModel(data);
     }).catch(() => { if (!ctrl.signal.aborted) setFailed(true); });
     return () => ctrl.abort();

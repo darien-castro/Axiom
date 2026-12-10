@@ -69,7 +69,7 @@ export default function Home() {
     if (val === 'mocksite') {
       setStatus('success');
       setTimeout(() => {
-        router.push('/site/dashboard');
+        router.push('/site/dashboard?demo=1');
       }, 2000);
       return;
     }
