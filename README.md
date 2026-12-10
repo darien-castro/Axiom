@@ -159,7 +159,7 @@ Base URL `http://localhost:5000`. All `/api` routes are `POST` with a JSON body.
 ### Course Overview Page
 <img width="1470" height="923" alt="Screenshot 2026-11-19 at 3 52 27 PM" src="https://github.com/user-attachments/assets/6b27e3d9-36f6-4d03-b3f0-175052d4e2db" />
 
-### Assignments Page (Dark Mode)
+### Assignments Page
 
 <img width="1470" height="923" alt="Screenshot 2026-11-19 at 3 51 36 PM" src="https://github.com/user-attachments/assets/dcd787a4-f0eb-4a6c-83a3-61888d656aa0" />
 
